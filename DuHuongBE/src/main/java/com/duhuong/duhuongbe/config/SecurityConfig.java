@@ -42,6 +42,7 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/blogs","/api/blogs/**").permitAll()       // /** covers slug + pagination
                     .requestMatchers(HttpMethod.GET, "/api/combos","/api/combos/**").permitAll()      // was missing entirely
                     .requestMatchers(HttpMethod.GET, "/api/reviews","/api/reviews/**").permitAll()     // was missing entirely
+                    .requestMatchers("/api/cart/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/bank-info").permitAll()
                     .requestMatchers(
                             "/swagger-ui/**",
@@ -64,9 +65,14 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("*"));
+        configuration.setAllowedOrigins(List.of(
+                "http://localhost:5173",
+                "https://www.duhuong.store",
+                "https://duhuong.store"
+        )); // explicit origin, not "*"
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
+        configuration.setAllowCredentials(true); // required for cookies to work cross-origin
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;

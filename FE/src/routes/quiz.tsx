@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { API_BASE } from '@/lib/config'
 
 const questions = [
   {
@@ -44,7 +45,7 @@ export default function QuizPage() {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const res = await fetch('/api/products?size=100')
+        const res = await fetch(`${API_BASE}/api/products?size=100`)
         const data = await res.json()
         setProducts(data?.data?.content || [])
       } catch (error) {

@@ -1,5 +1,6 @@
 package com.duhuong.duhuongbe.dto.request;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -13,34 +14,25 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ProductRequest {
+    @NotBlank
+    private String productType;   // "CANDLE" | "TEALIGHT" | "MATCH"
+
     private String name;
     private String description;
     private BigDecimal price;
     private Integer stockQuantity;
+    private String imageUrl;
+    private String category;
+
+    // Candle-only — nullable, ignored for other types
     private Integer burnTimeHours;
     private Integer weightGrams;
     private String wickType;
-    private String imageUrl;
-    private String categoryId;
-    private ScentProfileDto scentProfile;
+    private String ingredient;
+    private BigDecimal minRange;
+    private BigDecimal maxRange;
+    private String origin;
+    private String scent;
+    private String instructions;
 
-    @Getter
-    @Setter
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class ScentProfileDto {
-        private String moodDescription;
-        private String usageContext;
-        private List<ScentNoteDto> scentNotes;
-    }
-
-    @Getter
-    @Setter
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class ScentNoteDto {
-        private String name;
-        private String tier;
-        private String description;
-    }
 }

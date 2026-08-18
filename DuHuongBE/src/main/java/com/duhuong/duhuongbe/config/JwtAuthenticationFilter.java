@@ -23,45 +23,61 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final UserDetailsService userDetailsService;
     
     @Override
-    protected void doFilterInternal(@NonNull HttpServletRequest request,
-                                    @NonNull HttpServletResponse response,
-                                    @NonNull FilterChain filterChain) throws ServletException, IOException {
+    protected void doFilterInternal(
+            @NonNull HttpServletRequest request,
+            @NonNull HttpServletResponse response,
+            @NonNull FilterChain filterChain
+    ) throws ServletException, IOException {
+
         final String authHeader = request.getHeader("Authorization");
         final String jwt;
         final String userEmail;
-        
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-        
-        jwt = authHeader.substring(7);
-        userEmail = jwtService.extractUsername(jwt);
 
-        if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
-            System.out.println(userDetails.getAuthorities());
-            if (jwtService.isTokenValid(jwt, userDetails)) {
-                System.out.println("TOKEN VALID");
+        // Always attempt JWT authentication regardless of endpoint.
+        // permitAll() endpoints can still benefit from having the
+        // SecurityContext populated when a valid token is present.
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
 
-                UsernamePasswordAuthenticationToken authToken =
-                        new UsernamePasswordAuthenticationToken(
-                                userDetails,
-                                null,
-                                userDetails.getAuthorities()
-                        );
+            jwt = authHeader.substring(7);
+            userEmail = jwtService.extractUsername(jwt);
 
-                authToken.setDetails(
-                        new WebAuthenticationDetailsSource().buildDetails(request)
-                );
+            if (userEmail != null
+                    && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-                SecurityContextHolder.getContext().setAuthentication(authToken);
+                UserDetails userDetails =
+                        this.userDetailsService.loadUserByUsername(userEmail);
 
-                System.out.println("AUTHENTICATION SET");
-            } else {
-                System.out.println("TOKEN INVALID");
+                System.out.println("User authorities: " + userDetails.getAuthorities());
+
+                if (jwtService.isTokenValid(jwt, userDetails)) {
+
+                    System.out.println("TOKEN VALID");
+
+                    UsernamePasswordAuthenticationToken authToken =
+                            new UsernamePasswordAuthenticationToken(
+                                    userDetails,
+                                    null,
+                                    userDetails.getAuthorities()
+                            );
+
+                    authToken.setDetails(
+                            new WebAuthenticationDetailsSource()
+                                    .buildDetails(request)
+                    );
+
+                    SecurityContextHolder.getContext()
+                            .setAuthentication(authToken);
+
+                    System.out.println("AUTHENTICATION SET");
+
+                } else {
+                    System.out.println("TOKEN INVALID");
+                }
             }
         }
+
+        // Always continue the filter chain, including requests
+        // without an Authorization header.
         filterChain.doFilter(request, response);
     }
 }

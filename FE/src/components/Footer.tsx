@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import logoImg from '@/assets/LOGO (1).jpg'
 
 const FOOTER_BG = '#C0392B'
@@ -7,8 +7,8 @@ const FOOTER_HEADING = '#ffffff'
 
 const navLinks = [
   { href: '/shop', label: 'Sản Phẩm' },
-  { href: '/gifts', label: 'Combo Quà' },
-  { href: '/quiz', label: 'Tìm Mùi Hương' },
+  { href: '/combo', label: 'Combo Quà' },
+  // { href: '/quiz', label: 'Tìm Mùi Hương' },
   { href: '/blog', label: 'Blog' },
   { href: '/about', label: "Câu Chuyện Du Hương" },
 ]
@@ -52,14 +52,17 @@ const MailIcon = () => (
 )
 
 export default function Footer() {
+  const location = useLocation()
+  const isStoryPage = location.pathname.startsWith('/story/')
+
   return (
-    <footer className="mt-24" style={{ backgroundColor: FOOTER_BG }}>
+    <footer className={isStoryPage ? "" : "mt-24"} style={{ backgroundColor: FOOTER_BG }}>
 
       {/* Main grid */}
-      <div className="mx-auto max-w-[1400px] px-6 md:px-10 py-14 grid grid-cols-1 md:grid-cols-4 gap-10">
+      <div className="mx-auto max-w-[1400px] px-6 md:px-10 py-14 grid grid-cols-1 md:grid-cols-3 gap-10">
 
         {/* Col 1 — Thông tin liên hệ */}
-        <div>
+        {/* <div>
           <h4 className="text-sm font-bold uppercase tracking-widest mb-5" style={{ color: FOOTER_HEADING }}>
             Thông tin liên hệ
           </h4>
@@ -77,7 +80,7 @@ export default function Footer() {
               <a href="mailto:hello@duhuong.vn" className="hover:text-white transition-colors">hello@duhuong.vn</a>
             </li>
           </ul>
-        </div>
+        </div> */}
 
         {/* Col 2 — Chính sách */}
         <div>
@@ -87,7 +90,7 @@ export default function Footer() {
           <ul className="space-y-3 text-[13px]" style={{ color: FOOTER_TEXT }}>
             <li>
               <Link to="/policy/shipping" className="hover:text-white transition-colors flex items-center gap-1">
-                <span className="text-white/50">•</span> Chính sách vận chuyển
+                <span className="text-white/50">•</span> Chính sách bảo mật
               </Link>
             </li>
             <li>
@@ -95,23 +98,28 @@ export default function Footer() {
                 <span className="text-white/50">•</span> Chính sách đổi trả
               </Link>
             </li>
+            <li>
+              <Link to="/policy/terms" className="hover:text-white transition-colors flex items-center gap-1">
+                <span className="text-white/50">•</span> Điều khoản sử dụng
+              </Link>
+            </li>
           </ul>
         </div>
 
-        {/* Col 3 — Hướng dẫn */}
+        {/* Col 3 — Câu chuyện sản phẩm */}
         <div>
           <h4 className="text-sm font-bold uppercase tracking-widest mb-5" style={{ color: FOOTER_HEADING }}>
-            Hướng dẫn
+            Câu chuyện sản phẩm
           </h4>
           <ul className="space-y-3 text-[13px]" style={{ color: FOOTER_TEXT }}>
             <li>
-              <Link to="/guide/order" className="hover:text-white transition-colors flex items-center gap-1">
-                <span className="text-white/50">•</span> Hướng dẫn mua hàng
+              <Link to="/story/suong-tra" className="hover:text-white transition-colors flex items-center gap-1">
+                <span className="text-white/50">•</span> Sương Trà
               </Link>
             </li>
             <li>
-              <Link to="/guide/delivery" className="hover:text-white transition-colors flex items-center gap-1">
-                <span className="text-white/50">•</span> Hướng dẫn giao nhận
+              <Link to="/story/suong-moc" className="hover:text-white transition-colors flex items-center gap-1">
+                <span className="text-white/50">•</span> Sương Mộc
               </Link>
             </li>
           </ul>
@@ -162,7 +170,7 @@ export default function Footer() {
 
           {/* Copyright */}
           <p className="text-[12px] text-center" style={{ color: FOOTER_TEXT }}>
-            © 2026 D'Hug - dhug.vn — Thủ công từ Việt Nam.
+            © 2026 Du Hương - duhuong.store — Thủ công từ Việt Nam.
           </p>
 
           {/* Payment methods */}

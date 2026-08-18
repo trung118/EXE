@@ -1,13 +1,214 @@
 <!doctype html>
 <html lang="vi">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>D'Hug - Nến Thơm Sáp Dừa Việt Nam</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Du Hương - Nến Thơm Việt Nam</title>
+  <style>
+    .pace {
+      display: none !important;
+    }
+
+    #global-preloader {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #FFF8F0;
+      z-index: 999999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.8s cubic-bezier(0.76, 0, 0.24, 1), opacity 0.8s ease;
+    }
+
+    #global-preloader.done {
+      transform: translateY(-100%);
+      opacity: 0;
+    }
+
+    body.loading-locked {
+      overflow: hidden !important;
+      height: 100vh !important;
+    }
+
+    #preloader-content {
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    #preloader-logo {
+      height: 12rem;
+      width: auto;
+      object-fit: contain;
+      margin-bottom: -2.5rem;
+      /* Kéo chữ lại gần để bù đắp viền trong suốt của ảnh logo */
+      opacity: 0;
+      transform: translateY(20px);
+      animation: fadeUp 0.5s forwards;
+    }
+
+    #preloader-text {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.3em;
+      font-weight: 600;
+      color: rgba(26, 21, 16, 0.6);
+      margin-bottom: 0.5rem;
+      opacity: 0;
+      animation: fadeIn 0.5s 0.2s forwards;
+    }
+
+    #preloader-percent {
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+      font-size: 80px;
+      font-weight: 500;
+      letter-spacing: -0.05em;
+      color: #C0392B;
+    }
+
+    /* Progress Bar */
+    #preloader-progress-container {
+      width: 240px;
+      height: 3px;
+      background-color: rgba(192, 57, 43, 0.15);
+      margin-top: 0.5rem;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    #preloader-progress-bar {
+      width: 0%;
+      height: 100%;
+      background-color: #C0392B;
+      transition: width 0.1s linear;
+    }
+
+    @keyframes fadeUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes fadeIn {
+      to {
+        opacity: 1;
+      }
+    }
+  </style>
+</head>
+
+<body class="loading-locked">
+  <div id="global-preloader">
+    <div id="preloader-content">
+      <img id="preloader-logo" src="/src/assets/LOGO (1)-Photoroom.png" alt="Du Huong" />
+      <p id="preloader-text">ĐANG TẢI TRANG</p>
+      <div id="preloader-percent">0%</div>
+      <div id="preloader-progress-container">
+        <div id="preloader-progress-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+
+  <script>
+    (function () {
+      var dismissed = false;
+      var startTime = Date.now();
+      var MAX_TIMEOUT = 8000;       // Tối đa 8 giây rồi tự tắt
+      var READY_DELAY = 600;        // Delay sau khi đạt 100% trước khi slide up
+      var currentProgress = 0;
+
+      var percentEl = document.getElementById('preloader-percent');
+      var barEl = document.getElementById('preloader-progress-bar');
+      var preloaderEl = document.getElementById('global-preloader');
+
+      function updateProgress(p) {
+        if (dismissed) return;
+        p = Math.min(Math.floor(p), 100);
+        if (p <= currentProgress) return;
+        currentProgress = p;
+        if (percentEl) percentEl.innerText = p + '%';
+        if (barEl) barEl.style.width = p + '%';
+      }
+
+      function dismissLoader() {
+        if (dismissed) return;
+        dismissed = true;
+
+        updateProgress(100);
+        document.body.classList.remove('loading-locked');
+
+        setTimeout(function () {
+          if (preloaderEl) {
+            preloaderEl.classList.add('done');
+            setTimeout(function () {
+              preloaderEl.remove();
+            }, 800);
+          }
+        }, READY_DELAY);
+      }
+
+      
+      var steps = [
+        { target: 30, delay: 200 },
+        { target: 50, delay: 400 },
+        { target: 70, delay: 600 },
+        { target: 85, delay: 1000 },
+        { target: 92, delay: 1500 },
+        { target: 96, delay: 2500 },
+        { target: 99, delay: 3500 }
+      ];
+
+      steps.forEach(function (step) {
+        setTimeout(function () {
+          updateProgress(step.target);
+        }, step.delay);
+      });
+
+      if (document.readyState === 'interactive' || document.readyState === 'complete') {
+        updateProgress(70);
+      }
+      document.addEventListener('DOMContentLoaded', function () {
+        updateProgress(85);
+      });
+
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          dismissLoader();
+        }, 300);
+      });
+
+      var rootEl = document.getElementById('root');
+      if (rootEl) {
+        var observer = new MutationObserver(function (mutations) {
+          if (rootEl.children.length > 0) {
+            observer.disconnect();
+            setTimeout(function () {
+              dismissLoader();
+            }, 200);
+          }
+        });
+        observer.observe(rootEl, { childList: true });
+      }
+
+      setTimeout(function () {
+        if (!dismissed) {
+          console.warn('[Preloader] Force dismiss after ' + MAX_TIMEOUT + 'ms timeout');
+          dismissLoader();
+        }
+      }, MAX_TIMEOUT);
+    })();
+  </script>
+</body>
+
 </html>

@@ -18,7 +18,7 @@ public class OrderResponse {
     private String id;
     private String orderCode;
     private OrderStatus status;
-    private PaymentStatus paymentStatus;
+    private PaymentStatus paymentStatus; //UNPAID, PAID
     private BigDecimal totalAmount;
     private String recipientName;
     private String recipientPhone;
@@ -43,6 +43,7 @@ public class OrderResponse {
         private Integer quantity;
         private BigDecimal unitPrice;
         private BigDecimal subtotal;
+        private boolean isGift;
     }
 
     @Getter

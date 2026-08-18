@@ -37,7 +37,11 @@ public class OrderItem {
     @Column
     private BigDecimal unitPrice;
 
+    @Column(nullable = false)
+    private boolean isGift = false;
+
     public BigDecimal getSubtotal() {
+        if (isGift) return BigDecimal.ZERO;
         return unitPrice.multiply(BigDecimal.valueOf(quantity));
     }
 }

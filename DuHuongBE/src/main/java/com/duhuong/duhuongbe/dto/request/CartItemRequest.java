@@ -8,6 +8,7 @@ import lombok.*;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
+@Builder
 public class CartItemRequest {
 
     // Either productId or comboId must be provided (validated in service)
@@ -17,4 +18,5 @@ public class CartItemRequest {
     @NotNull
     @Min(1)
     private Integer quantity;
+
 }

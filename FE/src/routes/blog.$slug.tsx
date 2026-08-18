@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
+import { API_BASE } from '@/lib/config'
 
 interface BlogDetail {
   title: string
@@ -17,7 +18,7 @@ export default function BlogDetailPage() {
   useEffect(() => {
     const fetchBlog = async () => {
       try {
-        const res = await fetch(`/api/blogs/${slug}`)
+        const res = await fetch(`${API_BASE}/api/blogs/${slug}`)
         const data = await res.json()
         const p = data.data || data
         if (p && p.title) {
@@ -68,14 +69,14 @@ export default function BlogDetailPage() {
   return (
     <main className="flex-1 bg-white" style={{ paddingTop: '96px' }}>
       {/* Split Layout: image fixed left, content scrollable right */}
-      <div style={{ display: 'flex', minHeight: 'calc(100vh - 96px)' }}>
+      <div className="md:flex" style={{ minHeight: 'calc(100vh - 96px)' }}>
 
         {/* LEFT — Sticky Image (1/3) */}
-        <div style={{ width: '33.333%', flexShrink: 0, position: 'relative' }}>
+        <div className="hidden md:block" style={{ width: '35%', flexShrink: 0, position: 'relative' }}>
           <div style={{
             position: 'sticky',
             top: '96px',
-            height: 'calc(100vh - 96px)',
+            height: 'calc(100vh - 100px)',
             overflow: 'hidden',
             backgroundColor: '#f3f4f6'
           }}>
@@ -94,7 +95,7 @@ export default function BlogDetailPage() {
         </div>
 
         {/* RIGHT — Scrollable Content (2/3) */}
-        <div style={{ flex: 1, overflowY: 'auto' }}>
+        <div className="flex-1 overflow-y-auto">
           <article className="px-10 py-16 animate-fade-in-up" style={{ maxWidth: '800px' }}>
 
             {/* Back link */}
@@ -138,7 +139,7 @@ export default function BlogDetailPage() {
               })}
             </div>
 
-            
+
           </article>
         </div>
       </div>

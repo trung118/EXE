@@ -3,6 +3,8 @@ import { useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, Package, Banknote, ShoppingBag, Copy, Check, X, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { useCart } from '@/store/cart'
+import { API_BASE } from '@/lib/config'
+
 
 const BRAND_RED = '#C0392B'
 
@@ -175,6 +177,7 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false)
   const [bankInfo, setBankInfo] = useState<BankInfo | null>(null)
   const [showBankModal, setShowBankModal] = useState(false)
+  const [isSuccess, setIsSuccess] = useState(false)
 
   const [form, setForm] = useState({
     recipientName: '',
@@ -195,7 +198,7 @@ export default function CheckoutPage() {
   // Prefetch bank info when BANK_TRANSFER selected
   useEffect(() => {
     if (form.paymentMethod === 'BANK_TRANSFER' && !bankInfo) {
-      fetch('/api/bank-info')
+      fetch(`${API_BASE}/api/bank-info`)
         .then(res => res.json())
         .then(data => setBankInfo(data.data))
         .catch(err => console.error('Lỗi lấy thông tin ngân hàng', err))
@@ -218,7 +221,7 @@ export default function CheckoutPage() {
 
     setLoading(true)
     try {
-      const res = await fetch('/api/orders', {
+      const res = await fetch(`${API_BASE}/api/orders`, {
         method: 'POST',
         headers: authHeader(),
         body: JSON.stringify({
@@ -232,9 +235,11 @@ export default function CheckoutPage() {
       })
 
       if (res.ok) {
-        await clearCart()
+        const d = await res.json()
+        setIsSuccess(true)
         setShowBankModal(false)
-        navigate('/checkout/success')
+        navigate('/checkout/success', { state: { order: d.data }, replace: true })
+        setTimeout(() => clearCart(), 500)
       } else {
         const d = await res.json()
         toast.error(d.message || 'Có lỗi xảy ra khi tạo đơn hàng')
@@ -248,7 +253,7 @@ export default function CheckoutPage() {
   }
 
   // ─── Empty cart ───────────────────────────────────────────────────────────
-  if (count === 0 && !showBankModal) {
+  if (count === 0 && !showBankModal && !isSuccess) {
     return (
       <main className="flex-1 flex flex-col items-center justify-center py-24 px-5 min-h-[60vh]" style={{ backgroundColor: '#FFF8F0' }}>
         <div className="text-center max-w-md">
@@ -482,10 +487,10 @@ export default function CheckoutPage() {
                       <span className="text-muted-foreground">Tạm tính</span>
                       <span>{new Intl.NumberFormat('vi-VN').format(total)}₫</span>
                     </div>
-                    <div className="flex justify-between items-center text-sm">
+                    {/* <div className="flex justify-between items-center text-sm">
                       <span className="text-muted-foreground">Phí vận chuyển</span>
                       <span className="font-medium" style={{ color: BRAND_RED }}>Miễn phí 🎁</span>
-                    </div>
+                    </div> */}
                     <div className="flex justify-between items-center pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
                       <span className="font-semibold text-lg">Tổng cộng</span>
                       <span className="font-bold text-xl" style={{ color: BRAND_RED }}>

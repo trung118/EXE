@@ -55,6 +55,7 @@ body {
   color: var(--foreground);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
 }
 
 /* ===========================
@@ -410,6 +411,32 @@ input:focus, button:focus-visible {
 }
 
 /* ===========================
+   ADMIN LAYOUT
+   =========================== */
+.admin-sidebar {
+  transform: translateX(-100%);
+  transition: transform 0.3s ease-out;
+}
+
+.admin-sidebar.is-open {
+  transform: translateX(0);
+}
+
+.admin-main {
+  margin-left: 0;
+}
+
+@media (min-width: 768px) {
+  .admin-sidebar {
+    transform: translateX(0);
+  }
+
+  .admin-main {
+    margin-left: 16rem;
+  }
+}
+
+/* ===========================
    RESPONSIVE
    =========================== */
 @media (min-width: 640px) {
@@ -420,6 +447,7 @@ input:focus, button:focus-visible {
 
 @media (min-width: 768px) {
   .md\:flex { display: flex; }
+  .md\:block { display: block; }
   .md\:hidden { display: none; }
   .md\:inline { display: inline; }
   .md\:col-span-2 { grid-column: span 2; }

@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Package, FileText, ShoppingCart, Plus, Pencil, Trash2, X, ChevronLeft, ChevronRight, Upload, Banknote, Loader2, AlertCircle } from 'lucide-react'
+import { Package, FileText, ShoppingCart, Plus, Pencil, Trash2, X, ChevronLeft, ChevronRight, Upload, Banknote, Loader2, AlertCircle, Menu, Layers, Search, Check, Gift} from 'lucide-react'
 import logoImg from '@/assets/LOGO (1).jpg'
 import ConfirmModal from '@/components/ConfirmModal'
+import { API_BASE } from '@/lib/config'
 
 // ─── Auth helper ─────────────────────────────────────────────────────────────
 function authHeader() {
@@ -13,9 +14,11 @@ function authHeader() {
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Product {
   id: string; name: string; description: string; price: number
-  stockQuantity: number; burnTimeHours: number; weightGrams: number
+  stockQuantity: number; productType: 'CANDLE' | 'TEALIGHT' | 'MATCH'
+  burnTimeHours: number; weightGrams: number
   wickType: string; imageUrl: string; categoryName: string
-  scentProfile?: { moodDescription: string; usageContext: string }
+  category?: string; ingredient?: string; minRange?: number; maxRange?: number
+  origin?: string; scent?: string; instructions?: string
 }
 interface Blog {
   id: string; title: string; slug: string; content: string
@@ -30,12 +33,28 @@ interface Order {
 interface Category {
   id: string; name: string; slug: string; description: string
 }
+interface ComboProduct {
+  id: string; name: string; imageUrl: string; price: number
+}
+interface Combo {
+  id: string; name: string; description: string; price: number
+  giftSet: boolean; imageUrl: string; products: ComboProduct[]
+}
 
 // ─── Empty form values ────────────────────────────────────────────────────────
-const emptyProduct = {
-  name: '', description: '', price: '', stockQuantity: '', burnTimeHours: '',
-  weightGrams: '', wickType: '', imageUrl: '', categoryId: '',
-  moodDescription: '', usageContext: ''
+type ProductFormType = {
+  productType: 'CANDLE' | 'TEALIGHT' | 'MATCH'
+  name: string; description: string; price: string; stockQuantity: string
+  burnTimeHours: string; weightGrams: string; wickType: string; imageUrl: string
+  category: string; ingredient: string; minRange: string; maxRange: string
+  origin: string; scent: string; instructions: string
+}
+
+const emptyProduct: ProductFormType = {
+  productType: 'CANDLE',
+  name: '', description: '', price: '', stockQuantity: '',
+  burnTimeHours: '', weightGrams: '', wickType: '', imageUrl: '', category: '',
+  ingredient: '', minRange: '', maxRange: '', origin: '', scent: '', instructions: ''
 }
 const emptyBlog = {
   title: '', content: '', summary: '', imageUrl: '', published: false
@@ -185,7 +204,6 @@ function ProductsTab() {
   const [form, setForm] = useState<typeof emptyProduct>(emptyProduct)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState({ text: '', type: '' })
-  const [categories, setCategories] = useState<Category[]>([])
   const [pendingImageFile, setPendingImageFile] = useState<File | null>(null)
   const [showConfirmDelete, setShowConfirmDelete] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -193,7 +211,7 @@ function ProductsTab() {
   const fetchProducts = useCallback(async (p = 0) => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/products?page=${p}&size=10`)
+      const res = await fetch(`${API_BASE}/api/products?page=${p}&size=10`)
       const data = await res.json()
       setProducts(data?.data?.content || [])
       setTotalPages(data?.data?.totalPages || 1)
@@ -202,26 +220,16 @@ function ProductsTab() {
     finally { setLoading(false) }
   }, [])
 
-  const fetchCategories = useCallback(async () => {
-    try {
-      const res = await fetch('/api/categories')
-      const data = await res.json()
-      setCategories(Array.isArray(data?.data) ? data.data : [])
-    } catch { console.error('Lỗi tải danh mục') }
-  }, [])
-
   useEffect(() => {
     fetchProducts()
-    fetchCategories()
-  }, [fetchProducts, fetchCategories])
+  }, [fetchProducts])
 
   const openCreate = () => { setEditing(null); setForm(emptyProduct); setPendingImageFile(null); setShowModal(true) }
   const openEdit = (p: Product) => {
     setPendingImageFile(null)
     setEditing(p)
-    // Find categoryId from categories list by matching categoryName
-    const matchedCat = categories.find(c => c.name === p.categoryName)
     setForm({
+      productType: p.productType || 'CANDLE',
       name: p.name,
       description: p.description,
       price: String(p.price),
@@ -230,9 +238,13 @@ function ProductsTab() {
       weightGrams: String(p.weightGrams),
       wickType: p.wickType || '',
       imageUrl: p.imageUrl || '',
-      categoryId: matchedCat?.id || '',
-      moodDescription: p.scentProfile?.moodDescription || '',
-      usageContext: p.scentProfile?.usageContext || ''
+      category: p.category || p.categoryName || '',
+      ingredient: p.ingredient || '',
+      minRange: String(p.minRange || ''),
+      maxRange: String(p.maxRange || ''),
+      origin: p.origin || '',
+      scent: p.scent || '',
+      instructions: p.instructions || ''
     })
     setShowModal(true)
   }
@@ -240,25 +252,30 @@ function ProductsTab() {
   const handleSave = async () => {
     setSaving(true)
     setMsg({ text: '', type: '' })
+    const isCandle = form.productType === 'CANDLE'
     const body: Record<string, unknown> = {
+      productType: form.productType,
       name: form.name,
       description: form.description,
       price: Number(form.price),
       stockQuantity: Number(form.stockQuantity),
-      burnTimeHours: Number(form.burnTimeHours),
-      weightGrams: Number(form.weightGrams),
-      wickType: form.wickType,
       imageUrl: form.imageUrl,
-      categoryId: form.categoryId,
-    }
-    if (form.moodDescription || form.usageContext) {
-      body.scentProfile = {
-        moodDescription: form.moodDescription,
-        usageContext: form.usageContext,
-      }
+      category: form.category,
+      // Candle-only fields — only included when type is CANDLE
+      ...(isCandle && {
+        burnTimeHours: form.burnTimeHours ? Number(form.burnTimeHours) : null,
+        weightGrams: form.weightGrams ? Number(form.weightGrams) : null,
+        wickType: form.wickType || null,
+        ingredient: form.ingredient || null,
+        minRange: form.minRange ? Number(form.minRange) : null,
+        maxRange: form.maxRange ? Number(form.maxRange) : null,
+        origin: form.origin || null,
+        scent: form.scent || null,
+        instructions: form.instructions || null,
+      }),
     }
     try {
-      const apiUrl = editing ? `/api/products/${editing.id}` : '/api/products'
+      const apiUrl = editing ? `${API_BASE}/api/products/${editing.id}` : `${API_BASE}/api/products`
       const method = editing ? 'PUT' : 'POST'
       const res = await fetch(apiUrl, {
         method,
@@ -272,7 +289,7 @@ function ProductsTab() {
 
         if (pendingImageFile && savedId) {
           try {
-            imageUrl = await uploadImage(`/api/products/${savedId}/image`, pendingImageFile)
+            imageUrl = await uploadImage(`${API_BASE}/api/products/${savedId}/image`, pendingImageFile)
           } catch {
             setMsg({ text: 'Đã lưu sản phẩm nhưng upload ảnh thất bại', type: 'error' })
             setShowModal(false)
@@ -283,7 +300,7 @@ function ProductsTab() {
         }
 
         if (!editing && imageUrl && savedId) {
-          await fetch(`/api/products/${savedId}`, {
+          await fetch(`${API_BASE}/api/products/${savedId}`, {
             method: 'PUT',
             headers: authHeader(),
             body: JSON.stringify({ ...body, imageUrl }),
@@ -309,7 +326,7 @@ function ProductsTab() {
   const confirmDelete = async () => {
     if (!confirmDeleteId) return
     try {
-      const res = await fetch(`/api/products/${confirmDeleteId}`, { method: 'DELETE', headers: authHeader() })
+      const res = await fetch(`${API_BASE}/api/products/${confirmDeleteId}`, { method: 'DELETE', headers: authHeader() })
       if (res.ok) { setMsg({ text: 'Đã xoá sản phẩm', type: 'success' }); fetchProducts(page) }
       else setMsg({ text: 'Xoá thất bại', type: 'error' })
     } catch { setMsg({ text: 'Lỗi kết nối', type: 'error' }) }
@@ -321,15 +338,17 @@ function ProductsTab() {
     { label: 'Giá (VNĐ)', key: 'price', type: 'number', placeholder: '199000' },
     { label: 'Tồn kho', key: 'stockQuantity', type: 'number', placeholder: '50' },
     { label: 'Thời gian cháy (giờ)', key: 'burnTimeHours', type: 'number', placeholder: '40' },
-    { label: 'Trọng lượng (gram)', key: 'weightGrams', type: 'number', placeholder: '200' },
-    { label: 'Loại bấc', key: 'wickType', type: 'text', placeholder: 'Bấc gỗ' },
+    { label: 'Dung tích (gram)', key: 'weightGrams', type: 'number', placeholder: '200' },
+    { label: 'Danh mục', key: 'category', type: 'text', placeholder: 'VD: Hoa Cỏ' },
+    { label: 'Nguồn gốc', key: 'origin', type: 'text', placeholder: 'VD: Việt Nam' },
+    { label: 'Mùi hương', key: 'scent', type: 'text', placeholder: 'VD: Sương Trà, Oải Hương' },
   ]
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="font-display text-2xl font-semibold">Quản Lý Sản Phẩm</h2>
-        <button onClick={openCreate} className="flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition hover:opacity-90" style={{ backgroundColor: 'var(--foreground)', color: 'var(--background)' }}>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <h2 className="font-display text-xl sm:text-2xl font-semibold">Quản Lý Sản Phẩm</h2>
+        <button onClick={openCreate} className="flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition hover:opacity-90 shrink-0" style={{ backgroundColor: 'var(--foreground)', color: 'var(--background)' }}>
           <Plus className="size-4" /> Thêm Sản Phẩm
         </button>
       </div>
@@ -347,7 +366,7 @@ function ProductsTab() {
           <table className="w-full text-sm">
             <thead style={{ backgroundColor: 'var(--sage-soft)' }}>
               <tr>
-                {['Ảnh', 'Tên sản phẩm', 'Danh mục', 'Giá', 'Tồn kho', 'Thao tác'].map(h => (
+                {['Ảnh', 'Tên sản phẩm', 'Loại', 'Danh mục', 'Giá', 'Tồn kho', 'Thao tác'].map(h => (
                   <th key={h} className="px-4 py-3 text-left font-medium">{h}</th>
                 ))}
               </tr>
@@ -365,6 +384,12 @@ function ProductsTab() {
                   <td className="px-4 py-3 font-medium max-w-[200px]">
                     <p className="truncate">{p.name}</p>
                     <p className="text-xs text-muted-foreground truncate">{p.description?.substring(0, 50)}...</p>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="rounded-full px-2.5 py-1 text-xs font-medium"
+                          style={{ backgroundColor: 'var(--sage-soft)', color: 'var(--accent)' }}>
+                      {{ CANDLE: '🕯 Nến', TEALIGHT: '🕯 Tealight', MATCH: '🔥 Diêm' }[p.productType] ?? p.productType}
+                    </span>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{p.categoryName}</td>
                   <td className="px-4 py-3 font-medium">{new Intl.NumberFormat('vi-VN').format(p.price)}₫</td>
@@ -407,6 +432,33 @@ function ProductsTab() {
             </div>
 
             <div className="flex flex-col gap-4">
+              {/* ── Product Type Selector ── */}
+              <div>
+                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>
+                  Loại sản phẩm
+                </label>
+                <div className="flex gap-2">
+                  {(['CANDLE', 'TEALIGHT', 'MATCH'] as const).map(type => {
+                    const labels = { CANDLE: '🕯 Nến thơm', TEALIGHT: '🕯 Tealight', MATCH: '🔥 Que diêm' }
+                    const active = form.productType === type
+                    return (
+                        <button
+                            key={type}
+                            type="button"
+                            onClick={() => setForm(f => ({ ...f, productType: type }))}
+                            className="flex-1 rounded-xl border py-2 text-sm font-medium transition"
+                            style={{
+                              borderColor: active ? 'var(--foreground)' : 'var(--border)',
+                              backgroundColor: active ? 'var(--foreground)' : 'transparent',
+                              color: active ? 'var(--background)' : 'rgba(26,21,16,0.7)',
+                            }}
+                        >
+                          {labels[type]}
+                        </button>
+                    )
+                  })}
+                </div>
+              </div>
               {textFields.map(({ label, key, type, placeholder }) => (
                 <div key={key}>
                   <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>{label}</label>
@@ -421,55 +473,8 @@ function ProductsTab() {
                 </div>
               ))}
 
-              <ImageUpload
-                label="Ảnh sản phẩm"
-                value={form.imageUrl}
-                onChange={url => setForm(f => ({ ...f, imageUrl: url }))}
-                entityId={editing?.id}
-                uploadPath="/api/products"
-                onFilePicked={setPendingImageFile}
-              />
-
-            <div>
-                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Mô tả tâm trạng (Mood Description)</label>
-                <textarea
-                  value={form.moodDescription}
-                  onChange={e => setForm(f => ({ ...f, moodDescription: e.target.value }))}
-                  rows={2}
-                  className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all resize-none"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
-                  placeholder="VD: Thư giãn, dễ chịu, xua tan căng thẳng"
-                />
-              </div>
               <div>
-                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Ngữ cảnh sử dụng (Usage Context)</label>
-                <textarea
-                  value={form.usageContext}
-                  onChange={e => setForm(f => ({ ...f, usageContext: e.target.value }))}
-                  rows={2}
-                  className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all resize-none"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
-                  placeholder="VD: Phòng ngủ, đọc sách, thiền định"
-                />
-              </div>
-              {/* Category dropdown */}
-              <div>
-                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Danh mục</label>
-                <select
-                  value={form.categoryId}
-                  onChange={e => setForm(f => ({ ...f, categoryId: e.target.value }))}
-                  className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all"
-                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)', color: 'var(--foreground)' }}
-                >
-                  <option value="">-- Chọn danh mục --</option>
-                  {categories.map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Mô tả</label>
+                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Mô tả sản phẩm</label>
                 <textarea
                   value={form.description}
                   onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
@@ -480,7 +485,100 @@ function ProductsTab() {
                 />
               </div>
 
-              
+              <div>
+                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Thành phần nguyên liệu</label>
+                <textarea
+                  value={form.ingredient}
+                  onChange={e => setForm(f => ({ ...f, ingredient: e.target.value }))}
+                  rows={2}
+                  className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all resize-none"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                  placeholder="VD: Sáp dừa, tinh dầu oải hương, bấc cotton"
+                />
+              </div>
+
+              {/* Phạm vi tỏa hương */}
+              {/* ── Candle-only fields ── */}
+              {form.productType === 'CANDLE' && (
+                  <>
+                    {[
+                      { label: 'Thời gian cháy (giờ)', key: 'burnTimeHours', placeholder: '40' },
+                      { label: 'Dung tích (gram)', key: 'weightGrams', placeholder: '200' },
+                      { label: 'Nguồn gốc', key: 'origin', placeholder: 'VD: Việt Nam' },
+                      { label: 'Mùi hương', key: 'scent', placeholder: 'VD: Sương Trà, Oải Hương' },
+                    ].map(({ label, key, placeholder }) => (
+                        <div key={key}>
+                          <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>{label}</label>
+                          <input
+                              type="number"
+                              value={form[key as keyof typeof form]}
+                              onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
+                              className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all"
+                              style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                              placeholder={placeholder}
+                          />
+                        </div>
+                    ))}
+
+                    <div>
+                      <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Thành phần nguyên liệu</label>
+                      <textarea
+                          value={form.ingredient}
+                          onChange={e => setForm(f => ({ ...f, ingredient: e.target.value }))}
+                          rows={2}
+                          className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all resize-none"
+                          style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                          placeholder="VD: Sáp dừa, tinh dầu oải hương, bấc cotton"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Phạm vi tỏa hương (m²)</label>
+                      <div className="flex gap-3">
+                        <input
+                            type="number"
+                            value={form.minRange}
+                            onChange={e => setForm(f => ({ ...f, minRange: e.target.value }))}
+                            className="flex-1 rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all"
+                            style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                            placeholder="Min (VD: 15)"
+                        />
+                        <span className="flex items-center text-muted-foreground">–</span>
+                        <input
+                            type="number"
+                            value={form.maxRange}
+                            onChange={e => setForm(f => ({ ...f, maxRange: e.target.value }))}
+                            className="flex-1 rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all"
+                            style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                            placeholder="Max (VD: 20)"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Hướng dẫn sử dụng</label>
+                      <textarea
+                          value={form.instructions}
+                          onChange={e => setForm(f => ({ ...f, instructions: e.target.value }))}
+                          rows={3}
+                          className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all resize-none"
+                          style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                          placeholder="VD: Đốt nến trong phòng kín, cắt bấc còn 5mm trước khi thắp..."
+                      />
+                    </div>
+                  </>
+              )}
+
+              <ImageUpload
+                label="Ảnh sản phẩm"
+                value={form.imageUrl}
+                onChange={url => setForm(f => ({ ...f, imageUrl: url }))}
+                entityId={editing?.id}
+                uploadPath={`${API_BASE}/api/products`}
+                onFilePicked={setPendingImageFile}
+              />
+
+
             </div>
 
             <div className="mt-6 flex gap-3">
@@ -529,7 +627,7 @@ function BlogsTab() {
   const fetchBlogs = useCallback(async (p = 0) => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/blogs/admin/all?page=${p}&size=10`, { headers: authHeader() })
+      const res = await fetch(`${API_BASE}/api/blogs/admin/all?page=${p}&size=10`, { headers: authHeader() })
       const data = await res.json()
       setBlogs(data?.data?.content || [])
       setTotalPages(data?.data?.totalPages || 1)
@@ -558,7 +656,7 @@ function BlogsTab() {
     setSaving(true)
     setMsg({ text: '', type: '' })
     try {
-      const url = editing ? `/api/blogs/admin/${editing.id}` : '/api/blogs/admin'
+      const url = editing ? `${API_BASE}/api/blogs/admin/${editing.id}` : `${API_BASE}/api/blogs/admin`
       const method = editing ? 'PUT' : 'POST'
       const res = await fetch(url, {
         method,
@@ -572,7 +670,7 @@ function BlogsTab() {
 
         if (pendingImageFile && savedId) {
           try {
-            imageUrl = await uploadImage(`/api/blogs/admin/${savedId}/image`, pendingImageFile)
+            imageUrl = await uploadImage(`${API_BASE}/api/blogs/admin/${savedId}/image`, pendingImageFile)
           } catch {
             setMsg({ text: 'Đã lưu bài viết nhưng upload ảnh thất bại', type: 'error' })
             setShowModal(false)
@@ -583,7 +681,7 @@ function BlogsTab() {
         }
 
         if (!editing && imageUrl && savedId) {
-          await fetch(`/api/blogs/admin/${savedId}`, {
+          await fetch(`${API_BASE}/api/blogs/admin/${savedId}`, {
             method: 'PUT',
             headers: authHeader(),
             body: JSON.stringify({ ...form, imageUrl }),
@@ -609,7 +707,7 @@ function BlogsTab() {
   const confirmDelete = async () => {
     if (!confirmDeleteId) return
     try {
-      const res = await fetch(`/api/blogs/admin/${confirmDeleteId}`, { method: 'DELETE', headers: authHeader() })
+      const res = await fetch(`${API_BASE}/api/blogs/admin/${confirmDeleteId}`, { method: 'DELETE', headers: authHeader() })
       if (res.ok) { setMsg({ text: 'Đã xoá bài viết', type: 'success' }); fetchBlogs(page) }
       else setMsg({ text: 'Xoá thất bại', type: 'error' })
     } catch { setMsg({ text: 'Lỗi kết nối', type: 'error' }) }
@@ -618,9 +716,9 @@ function BlogsTab() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="font-display text-2xl font-semibold">Quản Lý Blog</h2>
-        <button onClick={openCreate} className="flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition hover:opacity-90" style={{ backgroundColor: 'var(--foreground)', color: 'var(--background)' }}>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <h2 className="font-display text-xl sm:text-2xl font-semibold">Quản Lý Blog</h2>
+        <button onClick={openCreate} className="flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition hover:opacity-90 shrink-0" style={{ backgroundColor: 'var(--foreground)', color: 'var(--background)' }}>
           <Plus className="size-4" /> Thêm Bài Viết
         </button>
       </div>
@@ -714,7 +812,7 @@ function BlogsTab() {
                 value={form.imageUrl}
                 onChange={url => setForm(f => ({ ...f, imageUrl: url }))}
                 entityId={editing?.id}
-                uploadPath="/api/blogs/admin"
+                uploadPath={`${API_BASE}/api/blogs/admin`}
                 onFilePicked={setPendingImageFile}
               />
 
@@ -770,11 +868,11 @@ function BlogsTab() {
 // ORDER MANAGEMENT
 // ═════════════════════════════════════════════════════════════════════════════
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  PENDING:    { label: 'Chờ xử lý',   color: 'bg-yellow-50 text-yellow-700' },
-  CONFIRMED:  { label: 'Đã xác nhận', color: 'bg-blue-50 text-blue-700' },
-  SHIPPING:   { label: 'Đang giao',   color: 'bg-purple-50 text-purple-700' },
-  DELIVERED:  { label: 'Đã giao',     color: 'bg-green-50 text-green-700' },
-  CANCELLED:  { label: 'Đã huỷ',      color: 'bg-red-50 text-red-600' },
+  PENDING: { label: 'Chờ xử lý', color: 'bg-yellow-50 text-yellow-700' },
+  CONFIRMED: { label: 'Đã xác nhận', color: 'bg-blue-50 text-blue-700' },
+  SHIPPING: { label: 'Đang giao', color: 'bg-purple-50 text-purple-700' },
+  DELIVERED: { label: 'Đã giao', color: 'bg-green-50 text-green-700' },
+  CANCELLED: { label: 'Đã huỷ', color: 'bg-red-50 text-red-600' },
 }
 
 function OrdersTab() {
@@ -784,22 +882,51 @@ function OrdersTab() {
   const [msg, setMsg] = useState({ text: '', type: '' })
   const [showConfirmPaid, setShowConfirmPaid] = useState(false)
   const [confirmPaidId, setConfirmPaidId] = useState<string | null>(null)
+  const [showConfirmDelete, setShowConfirmDelete] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
   const fetchOrders = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/orders/admin/all', { headers: authHeader() })
+      const res = await fetch(`${API_BASE}/api/orders/admin/all`, { headers: authHeader() })
       const data = await res.json()
       setOrders(Array.isArray(data?.data) ? data.data : (data?.data?.content || []))
     } catch { setMsg({ text: 'Lỗi tải đơn hàng', type: 'error' }) }
     finally { setLoading(false) }
   }, [])
 
+  const handleDelete = (id: string) => {
+    setConfirmDeleteId(id)
+    setShowConfirmDelete(true)
+  }
+  const confirmDelete = async () => {
+    if (!confirmDeleteId) return
+    try {
+      const res = await fetch(`${API_BASE}/api/orders/admin/${confirmDeleteId}`, {
+        method: 'DELETE',
+        headers: authHeader()
+      })
+      if (res.ok) {
+        setMsg({ text: 'Đã xoá đơn hàng', type: 'success' })
+        fetchOrders()
+      } else if (res.status === 400) {
+        setMsg({ text: 'Không thể xoá đơn hàng này.', type: 'error' })
+      } else {
+        setMsg({ text: 'Xoá thất bại', type: 'error' })
+      }
+    } catch {
+      setMsg({ text: 'Lỗi kết nối', type: 'error' })
+    } finally {
+      setShowConfirmDelete(false)
+      setConfirmDeleteId(null)
+    }
+  }
+
   useEffect(() => { fetchOrders() }, [fetchOrders])
 
   const handleUpdateStatus = async (id: string, newStatus: string) => {
     try {
-      const res = await fetch(`/api/orders/admin/${id}/status?status=${newStatus}`, { method: 'PATCH', headers: authHeader() })
+      const res = await fetch(`${API_BASE}/api/orders/admin/${id}/status?status=${newStatus}`, { method: 'PATCH', headers: authHeader() })
       if (res.ok) { setMsg({ text: 'Cập nhật trạng thái thành công', type: 'success' }); fetchOrders() }
       else setMsg({ text: 'Cập nhật thất bại', type: 'error' })
     } catch { setMsg({ text: 'Lỗi kết nối', type: 'error' }) }
@@ -813,7 +940,7 @@ function OrdersTab() {
   const confirmMarkPaid = async () => {
     if (!confirmPaidId) return
     try {
-      const res = await fetch(`/api/orders/admin/${confirmPaidId}/paid`, { method: 'PATCH', headers: authHeader() })
+      const res = await fetch(`${API_BASE}/api/orders/admin/${confirmPaidId}/paid`, { method: 'PATCH', headers: authHeader() })
       if (res.ok) { setMsg({ text: 'Đã đánh dấu thanh toán', type: 'success' }); fetchOrders() }
       else setMsg({ text: 'Cập nhật thất bại', type: 'error' })
     } catch { setMsg({ text: 'Lỗi kết nối', type: 'error' }) }
@@ -822,9 +949,9 @@ function OrdersTab() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="font-display text-2xl font-semibold">Quản Lý Đơn Hàng</h2>
-        <button onClick={fetchOrders} className="rounded-full border px-4 py-2 text-sm hover:bg-secondary transition" style={{ borderColor: 'var(--border)' }}>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <h2 className="font-display text-xl sm:text-2xl font-semibold">Quản Lý Đơn Hàng</h2>
+        <button onClick={fetchOrders} className="rounded-full border px-4 py-2 text-sm hover:bg-secondary transition shrink-0 self-start sm:self-auto" style={{ borderColor: 'var(--border)' }}>
           Làm mới
         </button>
       </div>
@@ -870,6 +997,7 @@ function OrdersTab() {
                       <option value="DELIVERED">Đã giao</option>
                       <option value="CANCELLED">Đã huỷ</option>
                     </select>
+
                     {o.status !== 'CANCELLED' && o.paymentStatus !== 'PAID' && (
                       <button
                         onClick={e => { e.stopPropagation(); handleMarkPaid(o.id) }}
@@ -878,6 +1006,13 @@ function OrdersTab() {
                         Xác nhận đã thanh toán
                       </button>
                     )}
+                    <button
+                        onClick={e => { e.stopPropagation(); handleDelete(o.id) }}
+                        className="rounded-lg p-1.5 transition hover:bg-red-50 hover:text-red-600"
+                        title="Xoá đơn hàng"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
                     {o.paymentStatus === 'PAID' && (
                       <span className="rounded-lg px-3 py-1.5 text-xs font-medium bg-gray-100 text-gray-700 border">
                         Đã thanh toán
@@ -939,6 +1074,391 @@ function OrdersTab() {
         onConfirm={confirmMarkPaid}
         onCancel={() => { setShowConfirmPaid(false); setConfirmPaidId(null) }}
       />
+
+      <ConfirmModal
+          isOpen={showConfirmDelete}
+          title="Xoá đơn hàng"
+          message="Bạn có chắc muốn xoá đơn hàng này? Hành động này không thể hoàn tác."
+          confirmText="Xoá"
+          cancelText="Huỷ"
+          isDangerous={true}
+          onConfirm={confirmDelete}
+          onCancel={() => { setShowConfirmDelete(false); setConfirmDeleteId(null) }}
+      />
+    </div>
+  )
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// COMBO MANAGEMENT
+// ═════════════════════════════════════════════════════════════════════════════
+const emptyCombo = {
+  name: '', description: '', price: '', imageUrl: ''
+}
+
+function CombosTab() {
+  const [combos, setCombos] = useState<Combo[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showModal, setShowModal] = useState(false)
+  const [editing, setEditing] = useState<Combo | null>(null)
+  const [form, setForm] = useState<typeof emptyCombo>(emptyCombo)
+  const [saving, setSaving] = useState(false)
+  const [msg, setMsg] = useState({ text: '', type: '' })
+  const [pendingImageFile, setPendingImageFile] = useState<File | null>(null)
+  const [showConfirmDelete, setShowConfirmDelete] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+
+  // Product selection state
+  const [allProducts, setAllProducts] = useState<Product[]>([])
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
+  const [productSearch, setProductSearch] = useState('')
+  const [loadingProducts, setLoadingProducts] = useState(false)
+
+  const fetchCombos = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetch(`${API_BASE}/api/combos`)
+      const data = await res.json()
+      const items = Array.isArray(data?.data) ? data.data : (data?.data?.content || [])
+      setCombos(items)
+    } catch { setMsg({ text: 'Lỗi tải combo', type: 'error' }) }
+    finally { setLoading(false) }
+  }, [])
+
+  const fetchAllProducts = useCallback(async () => {
+    setLoadingProducts(true)
+    try {
+      // Fetch all products (large page size)
+      const res = await fetch(`${API_BASE}/api/products?page=0&size=100`)
+      const data = await res.json()
+      setAllProducts(data?.data?.content || [])
+    } catch { console.error('Error loading products') }
+    finally { setLoadingProducts(false) }
+  }, [])
+
+  useEffect(() => { fetchCombos() }, [fetchCombos])
+
+  const openCreate = () => {
+    setEditing(null)
+    setForm(emptyCombo)
+    setPendingImageFile(null)
+    setSelectedProductIds([])
+    setProductSearch('')
+    fetchAllProducts()
+    setShowModal(true)
+  }
+  const openEdit = (c: Combo) => {
+    setPendingImageFile(null)
+    setEditing(c)
+    setForm({
+      name: c.name,
+      description: c.description || '',
+      price: String(c.price),
+      imageUrl: c.imageUrl || '',
+    })
+    setSelectedProductIds(c.products?.map(p => p.id) || [])
+    setProductSearch('')
+    fetchAllProducts()
+    setShowModal(true)
+  }
+
+  const handleSave = async () => {
+    setSaving(true)
+    setMsg({ text: '', type: '' })
+    const body: Record<string, unknown> = {
+      name: form.name,
+      description: form.description,
+      price: Number(form.price),
+      productIds: selectedProductIds,
+      imageUrl: form.imageUrl,
+      giftSet: editing?.giftSet ?? false,
+    }
+    try {
+      const apiUrl = editing ? `${API_BASE}/api/combos/${editing.id}` : `${API_BASE}/api/combos`
+      const method = editing ? 'PUT' : 'POST'
+      const res = await fetch(apiUrl, {
+        method,
+        headers: authHeader(),
+        body: JSON.stringify(body)
+      })
+      if (res.ok) {
+        const saved = await res.json()
+        const savedId: string = saved?.data?.id || editing?.id || ''
+        let imageUrl = form.imageUrl
+
+        if (pendingImageFile && savedId) {
+          try {
+            imageUrl = await uploadImage(`${API_BASE}/api/combos/${savedId}/image`, pendingImageFile)
+          } catch {
+            setMsg({ text: 'Đã lưu combo nhưng upload ảnh thất bại', type: 'error' })
+            setShowModal(false)
+            fetchCombos()
+            return
+          }
+          setPendingImageFile(null)
+        }
+
+        if (!editing && imageUrl && savedId) {
+          await fetch(`${API_BASE}/api/combos/${savedId}`, {
+            method: 'PUT',
+            headers: authHeader(),
+            body: JSON.stringify({ ...body, imageUrl }),
+          })
+        }
+
+        setMsg({ text: editing ? 'Cập nhật combo thành công!' : 'Tạo combo thành công!', type: 'success' })
+        setShowModal(false)
+        fetchCombos()
+      } else {
+        const d = await res.json()
+        setMsg({ text: d.message || `Lỗi ${res.status}: Không có quyền hoặc dữ liệu không hợp lệ`, type: 'error' })
+      }
+    } catch { setMsg({ text: 'Lỗi kết nối server', type: 'error' }) }
+    finally { setSaving(false) }
+  }
+
+  const handleDelete = (id: string) => {
+    setConfirmDeleteId(id)
+    setShowConfirmDelete(true)
+  }
+
+  const confirmDelete = async () => {
+    if (!confirmDeleteId) return
+    try {
+      const res = await fetch(`${API_BASE}/api/combos/${confirmDeleteId}`, { method: 'DELETE', headers: authHeader() })
+      if (res.ok) { 
+        setMsg({ text: 'Đã xoá combo', type: 'success' })
+        fetchCombos() 
+      } else if (res.status === 400) {
+        setMsg({ text: 'Không thể xoá combo này vì đang được sử dụng (có trong đơn hàng/giỏ hàng).', type: 'error' })
+      } else {
+        setMsg({ text: 'Xoá thất bại', type: 'error' })
+      }
+    } catch { setMsg({ text: 'Lỗi kết nối', type: 'error' }) }
+    finally { setShowConfirmDelete(false); setConfirmDeleteId(null) }
+  }
+
+  const toggleProduct = (id: string) => {
+    setSelectedProductIds(prev =>
+      prev.includes(id) ? prev.filter(pid => pid !== id) : [...prev, id]
+    )
+  }
+
+  const filteredProducts = allProducts.filter(p =>
+    p.name.toLowerCase().includes(productSearch.toLowerCase())
+  )
+
+  return (
+    <div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <h2 className="font-display text-xl sm:text-2xl font-semibold">Quản Lý Combo</h2>
+        <button onClick={openCreate} className="flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition hover:opacity-90 shrink-0" style={{ backgroundColor: 'var(--foreground)', color: 'var(--background)' }}>
+          <Plus className="size-4" /> Thêm Combo
+        </button>
+      </div>
+
+      {msg.text && (
+        <div className={`mb-4 rounded-xl px-4 py-3 text-sm ${msg.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
+          {msg.text}
+        </div>
+      )}
+
+      {loading ? (
+        <p className="text-center py-10 text-muted-foreground">Đang tải...</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {combos.map(c => (
+            <div key={c.id} className="flex items-center justify-between rounded-2xl border p-5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}>
+              <div className="flex items-center gap-4 flex-1 min-w-0 mr-4">
+                {c.imageUrl ? (
+                  <img src={c.imageUrl} alt={c.name} className="h-14 w-14 rounded-xl object-cover shrink-0" />
+                ) : (
+                  <div className="h-14 w-14 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--sage-soft)' }}>📦</div>
+                )}
+                <div className="min-w-0">
+                  <p className="font-semibold truncate">{c.name}</p>
+                  <p className="text-sm text-muted-foreground mt-0.5">
+                    {new Intl.NumberFormat('vi-VN').format(c.price)}₫
+                    {c.giftSet && <span className="ml-2 inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">🎁 Gift Set</span>}
+                  </p>
+                  {c.products && c.products.length > 0 && (
+                    <p className="text-xs text-muted-foreground mt-1 truncate">
+                      {c.products.map(p => p.name).join(', ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button onClick={() => openEdit(c)} className="rounded-lg p-2 transition hover:bg-blue-50 hover:text-blue-600">
+                  <Pencil className="size-4" />
+                </button>
+                <button onClick={() => handleDelete(c.id)} className="rounded-lg p-2 transition hover:bg-red-50 hover:text-red-600">
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+          {combos.length === 0 && <p className="text-center py-10 text-muted-foreground">Chưa có combo nào</p>}
+        </div>
+      )}
+
+      {/* Modal */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={() => setShowModal(false)}>
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-card p-8 shadow-hover" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="font-display text-xl font-semibold">{editing ? 'Sửa Combo' : 'Thêm Combo'}</h3>
+              <button onClick={() => setShowModal(false)} className="rounded-full p-2 hover:bg-secondary"><X className="size-4" /></button>
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Tên combo</label>
+                <input
+                  type="text"
+                  value={form.name}
+                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                  className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                  placeholder="VD: Combo Nến Thơm Mùa Hè"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Giá (VNĐ)</label>
+                <input
+                  type="number"
+                  value={form.price}
+                  onChange={e => setForm(f => ({ ...f, price: e.target.value }))}
+                  className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                  placeholder="299000"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>Mô tả</label>
+                <textarea
+                  value={form.description}
+                  onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+                  rows={3}
+                  className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all resize-none"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                  placeholder="Mô tả combo..."
+                />
+              </div>
+
+              {/* Product Selection */}
+              <div>
+                <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>
+                  Chọn sản phẩm ({selectedProductIds.length} đã chọn)
+                </label>
+
+                {/* Search Input */}
+                <div className="relative mb-3">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={productSearch}
+                    onChange={e => setProductSearch(e.target.value)}
+                    className="w-full rounded-xl border pl-9 pr-4 py-2.5 text-sm focus:outline-none focus:ring-1 transition-all"
+                    style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                    placeholder="Tìm sản phẩm..."
+                  />
+                </div>
+
+                {/* Selected Products Tags */}
+                {selectedProductIds.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    {selectedProductIds.map(id => {
+                      const prod = allProducts.find(p => p.id === id)
+                      return prod ? (
+                        <span
+                          key={id}
+                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer transition hover:opacity-70"
+                          style={{ backgroundColor: 'var(--sage-soft)', color: 'rgba(26,21,16,0.8)' }}
+                          onClick={() => toggleProduct(id)}
+                        >
+                          {prod.name}
+                          <X className="size-3" />
+                        </span>
+                      ) : null
+                    })}
+                  </div>
+                )}
+
+                {/* Product List */}
+                <div className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--border)', maxHeight: 200, overflowY: 'auto' }}>
+                  {loadingProducts ? (
+                    <div className="flex items-center justify-center py-6">
+                      <Loader2 className="size-5 animate-spin text-muted-foreground" />
+                    </div>
+                  ) : filteredProducts.length === 0 ? (
+                    <p className="text-center py-6 text-sm text-muted-foreground">Không tìm thấy sản phẩm</p>
+                  ) : (
+                    filteredProducts.map((p, idx) => {
+                      const isSelected = selectedProductIds.includes(p.id)
+                      return (
+                        <div
+                          key={p.id}
+                          onClick={() => toggleProduct(p.id)}
+                          className="flex items-center gap-3 px-3 py-2.5 cursor-pointer transition hover:bg-secondary/50"
+                          style={{ borderTop: idx > 0 ? '1px solid var(--border)' : 'none', backgroundColor: isSelected ? 'var(--sage-soft)' : 'transparent' }}
+                        >
+                          <div
+                            className="shrink-0 size-5 rounded-md border-2 flex items-center justify-center transition"
+                            style={{ borderColor: isSelected ? 'var(--accent)' : 'var(--border)', backgroundColor: isSelected ? 'var(--accent)' : 'transparent' }}
+                          >
+                            {isSelected && <Check className="size-3 text-white" />}
+                          </div>
+                          {p.imageUrl ? (
+                            <img src={p.imageUrl} alt={p.name} className="size-8 rounded-lg object-cover shrink-0" />
+                          ) : (
+                            <div className="size-8 rounded-lg flex items-center justify-center text-xs shrink-0" style={{ backgroundColor: 'var(--sage-soft)' }}>🕯️</div>
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium truncate">{p.name}</p>
+                            <p className="text-xs text-muted-foreground">{new Intl.NumberFormat('vi-VN').format(p.price)}₫</p>
+                          </div>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+
+              <ImageUpload
+                label="Ảnh combo"
+                value={form.imageUrl}
+                onChange={url => setForm(f => ({ ...f, imageUrl: url }))}
+                entityId={editing?.id}
+                uploadPath={`${API_BASE}/api/combos`}
+                onFilePicked={setPendingImageFile}
+              />
+            </div>
+
+            <div className="mt-6 flex gap-3">
+              <button onClick={() => setShowModal(false)} className="flex-1 rounded-full border py-2.5 text-sm font-medium hover:bg-secondary transition" style={{ borderColor: 'var(--border)' }}>
+                Huỷ
+              </button>
+              <button onClick={handleSave} disabled={saving} className="flex-1 rounded-full py-2.5 text-sm font-medium transition hover:opacity-90 disabled:opacity-50" style={{ backgroundColor: 'var(--foreground)', color: 'var(--background)' }}>
+                {saving ? 'Đang lưu...' : (editing ? 'Cập nhật' : 'Tạo mới')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        isOpen={showConfirmDelete}
+        title="Xoá combo"
+        message="Bạn có chắc muốn xoá combo này? Hành động này không thể hoàn tác."
+        confirmText="Xoá"
+        cancelText="Huỷ"
+        isDangerous={true}
+        onConfirm={confirmDelete}
+        onCancel={() => { setShowConfirmDelete(false); setConfirmDeleteId(null) }}
+      />
     </div>
   )
 }
@@ -955,7 +1475,7 @@ function BankInfoTab() {
   })
 
   useEffect(() => {
-    fetch('/api/bank-info', { headers: authHeader() })
+    fetch(`${API_BASE}/api/bank-info`, { headers: authHeader() })
       .then(r => r.json())
       .then(d => {
         if (d.data) {
@@ -975,7 +1495,7 @@ function BankInfoTab() {
     setSaving(true)
     setMsg({ text: '', type: '' })
     try {
-      const res = await fetch('/api/bank-info', {
+      const res = await fetch(`${API_BASE}/api/bank-info`, {
         method: 'PUT',
         headers: authHeader(),
         body: JSON.stringify(form)
@@ -1016,12 +1536,12 @@ function BankInfoTab() {
           <label className="block text-sm font-medium mb-1.5">Mã Ngân Hàng</label>
           <input type="text" value={form.bankId} onChange={e => setForm(f => ({ ...f, bankId: e.target.value }))} className="w-full rounded-xl border px-4 py-2.5 text-sm" />
         </div>
-        <ImageUpload
+        {/* <ImageUpload
           label="Mã QR "
           value={form.qrImageUrl}
           onChange={url => setForm(f => ({ ...f, qrImageUrl: url }))}
-          fixedUploadUrl="/api/bank-info/qr"
-        />
+          fixedUploadUrl={`${API_BASE}/api/bank-info/qr`}
+        /> */}
         <button onClick={handleSave} disabled={saving} className="mt-4 rounded-full px-6 py-2.5 text-sm font-medium bg-foreground text-background transition hover:opacity-90 disabled:opacity-50">
           {saving ? 'Đang lưu...' : 'Lưu Thay Đổi'}
         </button>
@@ -1030,18 +1550,358 @@ function BankInfoTab() {
   )
 }
 
+
+// ═════════════════════════════════════════════════════════════════════════════
+// PROMOTIONS MANAGEMENT
+// ═════════════════════════════════════════════════════════════════════════════
+interface PromotionalRule {
+  id: string
+  name: string
+  triggerComboId: string
+  triggerComboName: string
+  giftProductId: string
+  giftProductName: string
+  giftProductImageUrl: string
+  giftQuantityPerCombo: number
+  active: boolean
+}
+
+const emptyRule = {
+  name: '',
+  triggerComboId: '',
+  giftProductId: '',
+  giftQuantityPerCombo: '1',
+  active: true,
+}
+
+function PromotionsTab() {
+  const [rules, setRules] = useState<PromotionalRule[]>([])
+  const [combos, setCombos] = useState<Combo[]>([])
+  const [products, setProducts] = useState<Product[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showModal, setShowModal] = useState(false)
+  const [editing, setEditing] = useState<PromotionalRule | null>(null)
+  const [form, setForm] = useState(emptyRule)
+  const [saving, setSaving] = useState(false)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [msg, setMsg] = useState({ text: '', type: '' })
+  const [showConfirmDelete, setShowConfirmDelete] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+
+  const fetchRules = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/promotions`, { headers: authHeader() })
+      const data = await res.json()
+      setRules(data?.data || [])
+    } catch { setMsg({ text: 'Lỗi tải khuyến mãi', type: 'error' }) }
+    finally { setLoading(false) }
+  }, [])
+
+  // Need combos + products for the dropdowns in the create/edit modal
+  useEffect(() => {
+    fetchRules()
+    fetch(`${API_BASE}/api/combos`).then(r => r.json()).then(d => {
+      const items = Array.isArray(d?.data) ? d.data : (d?.data?.content || [])
+      setCombos(items)
+    })
+    fetch(`${API_BASE}/api/products?size=100`).then(r => r.json()).then(d => {
+      setProducts(d?.data?.content || [])
+    })
+  }, [fetchRules])
+
+  const openCreate = () => {
+    setEditing(null)
+    setForm(emptyRule)
+    setShowModal(true)
+  }
+
+  const openEdit = (rule: PromotionalRule) => {
+    setEditing(rule)
+    setForm({
+      name: rule.name,
+      triggerComboId: rule.triggerComboId,
+      giftProductId: rule.giftProductId,
+      giftQuantityPerCombo: String(rule.giftQuantityPerCombo),
+      active: rule.active,
+    })
+    setShowModal(true)
+  }
+
+  const handleSave = async () => {
+    setSaving(true)
+    setMsg({ text: '', type: '' })
+    const body = {
+      name: form.name,
+      triggerComboId: form.triggerComboId,
+      giftProductId: form.giftProductId,
+      giftQuantityPerCombo: Number(form.giftQuantityPerCombo),
+      active: form.active,
+    }
+    try {
+      const url = editing
+          ? `${API_BASE}/api/promotions/${editing.id}`
+          : `${API_BASE}/api/promotions`
+      const method = editing ? 'PUT' : 'POST'
+      const res = await fetch(url, { method, headers: authHeader(), body: JSON.stringify(body) })
+      if (res.ok) {
+        setMsg({ text: editing ? 'Cập nhật thành công!' : 'Tạo khuyến mãi thành công!', type: 'success' })
+        setShowModal(false)
+        fetchRules()
+      } else {
+        const d = await res.json()
+        setMsg({ text: d.message || 'Có lỗi xảy ra', type: 'error' })
+      }
+    } catch { setMsg({ text: 'Lỗi kết nối server', type: 'error' }) }
+    finally { setSaving(false) }
+  }
+
+  const toggleActive = async (rule: PromotionalRule) => {
+    setTogglingId(rule.id)
+    try {
+      const res = await fetch(
+          `${API_BASE}/api/promotions/${rule.id}/active?value=${!rule.active}`,
+          { method: 'PATCH', headers: authHeader() }
+      )
+      if (res.ok) fetchRules()
+      else setMsg({ text: 'Cập nhật thất bại', type: 'error' })
+    } catch { setMsg({ text: 'Lỗi kết nối', type: 'error' }) }
+    finally { setTogglingId(null) }
+  }
+
+  const confirmDelete = async () => {
+    if (!confirmDeleteId) return
+    try {
+      const res = await fetch(`${API_BASE}/api/promotions/${confirmDeleteId}`, {
+        method: 'DELETE', headers: authHeader()
+      })
+      if (res.ok) { setMsg({ text: 'Đã xoá khuyến mãi', type: 'success' }); fetchRules() }
+      else setMsg({ text: 'Xoá thất bại', type: 'error' })
+    } catch { setMsg({ text: 'Lỗi kết nối', type: 'error' }) }
+    finally { setShowConfirmDelete(false); setConfirmDeleteId(null) }
+  }
+
+  if (loading) return <p className="text-center py-10 text-muted-foreground">Đang tải...</p>
+
+  return (
+      <div>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+          <h2 className="font-display text-xl sm:text-2xl font-semibold">Quản Lý Khuyến Mãi</h2>
+          <button
+              onClick={openCreate}
+              className="flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition hover:opacity-90 shrink-0"
+              style={{ backgroundColor: 'var(--foreground)', color: 'var(--background)' }}
+          >
+            <Plus className="size-4" /> Thêm Khuyến Mãi
+          </button>
+        </div>
+
+        {msg.text && (
+            <div className={`mb-4 rounded-xl px-4 py-3 text-sm ${msg.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'}`}>
+              {msg.text}
+            </div>
+        )}
+
+        <div className="flex flex-col gap-4">
+          {rules.map(rule => (
+              <div key={rule.id} className="rounded-2xl border bg-card p-6 shadow-sm" style={{ borderColor: 'var(--border)' }}>
+                <div className="flex items-start justify-between gap-4">
+
+                  {/* Gift product image + info */}
+                  <div className="flex items-center gap-4 min-w-0">
+                    {rule.giftProductImageUrl ? (
+                        <img src={rule.giftProductImageUrl} alt={rule.giftProductName}
+                             className="size-14 rounded-xl object-cover shrink-0" />
+                    ) : (
+                        <div className="size-14 rounded-xl flex items-center justify-center text-xl shrink-0"
+                             style={{ backgroundColor: 'var(--sage-soft)' }}>🎁</div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-medium text-base truncate">{rule.name}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Mua <span className="font-medium text-foreground">{rule.triggerComboName}</span>
+                        {' → '}tặng <span className="font-medium text-foreground">
+                      {rule.giftProductName} ×{rule.giftQuantityPerCombo}
+                    </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {/* Active toggle */}
+                    <button
+                        onClick={() => toggleActive(rule)}
+                        disabled={togglingId === rule.id}
+                        className="rounded-full px-3 py-1.5 text-xs font-semibold transition"
+                        style={{
+                          backgroundColor: rule.active ? '#dcfce7' : 'var(--sage-soft)',
+                          color: rule.active ? '#16a34a' : 'rgba(26,21,16,0.5)',
+                        }}
+                    >
+                      {togglingId === rule.id ? '...' : rule.active ? '● Đang chạy' : '○ Tắt'}
+                    </button>
+                    <button onClick={() => openEdit(rule)}
+                            className="rounded-full p-2 hover:bg-secondary transition">
+                      <Pencil className="size-4" />
+                    </button>
+                    <button
+                        onClick={() => { setConfirmDeleteId(rule.id); setShowConfirmDelete(true) }}
+                        className="rounded-full p-2 hover:bg-red-50 hover:text-red-600 transition">
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+          ))}
+
+          {rules.length === 0 && (
+              <p className="text-center py-16 text-muted-foreground text-sm">Không có khuyến mãi nào.</p>
+          )}
+        </div>
+
+        {/* Create / Edit Modal */}
+        {showModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+                 onClick={() => setShowModal(false)}>
+              <div className="w-full max-w-md rounded-3xl bg-card p-8 shadow-hover"
+                   onClick={e => e.stopPropagation()}>
+                <div className="flex items-center justify-between mb-6">
+                  <h3 className="font-display text-xl font-semibold">
+                    {editing ? 'Sửa Khuyến Mãi' : 'Thêm Khuyến Mãi'}
+                  </h3>
+                  <button onClick={() => setShowModal(false)} className="rounded-full p-2 hover:bg-secondary">
+                    <X className="size-4" />
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-4">
+                  {/* Name */}
+                  <div>
+                    <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>
+                      Tên khuyến mãi
+                    </label>
+                    <input
+                        type="text"
+                        value={form.name}
+                        onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                        className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1"
+                        style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                        placeholder="VD: Tặng tealight khi mua Combo Mộc Trà"
+                    />
+                  </div>
+
+                  {/* Trigger combo */}
+                  <div>
+                    <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>
+                      Combo kích hoạt
+                    </label>
+                    <select
+                        value={form.triggerComboId}
+                        onChange={e => setForm(f => ({ ...f, triggerComboId: e.target.value }))}
+                        className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1"
+                        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+                    >
+                      <option value="">-- Chọn combo --</option>
+                      {combos.map(c => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Gift product */}
+                  <div>
+                    <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>
+                      Sản phẩm tặng kèm
+                    </label>
+                    <select
+                        value={form.giftProductId}
+                        onChange={e => setForm(f => ({ ...f, giftProductId: e.target.value }))}
+                        className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1"
+                        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+                    >
+                      <option value="">-- Chọn sản phẩm --</option>
+                      {products.map(p => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Quantity */}
+                  <div>
+                    <label className="block text-sm font-medium mb-1.5" style={{ color: 'rgba(26,21,16,0.8)' }}>
+                      Số lượng tặng (mỗi combo)
+                    </label>
+                    <input
+                        type="number"
+                        min={1}
+                        value={form.giftQuantityPerCombo}
+                        onChange={e => setForm(f => ({ ...f, giftQuantityPerCombo: e.target.value }))}
+                        className="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:ring-1"
+                        style={{ borderColor: 'var(--border)', backgroundColor: 'transparent' }}
+                    />
+                  </div>
+
+                  {/* Active toggle */}
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <div
+                        onClick={() => setForm(f => ({ ...f, active: !f.active }))}
+                        className="relative w-10 h-6 rounded-full transition-colors"
+                        style={{ backgroundColor: form.active ? 'var(--accent)' : 'var(--border)' }}
+                    >
+                      <div className="absolute top-1 left-1 size-4 rounded-full bg-white transition-transform"
+                           style={{ transform: form.active ? 'translateX(16px)' : 'translateX(0)' }} />
+                    </div>
+                    <span className="text-sm font-medium">
+                  {form.active ? 'Đang kích hoạt' : 'Tắt'}
+                </span>
+                  </label>
+                </div>
+
+                <div className="mt-6 flex gap-3">
+                  <button onClick={() => setShowModal(false)}
+                          className="flex-1 rounded-full border py-2.5 text-sm font-medium hover:bg-secondary transition"
+                          style={{ borderColor: 'var(--border)' }}>
+                    Huỷ
+                  </button>
+                  <button onClick={handleSave} disabled={saving}
+                          className="flex-1 rounded-full py-2.5 text-sm font-medium transition hover:opacity-90 disabled:opacity-50"
+                          style={{ backgroundColor: 'var(--foreground)', color: 'var(--background)' }}>
+                    {saving ? 'Đang lưu...' : editing ? 'Cập nhật' : 'Tạo mới'}
+                  </button>
+                </div>
+              </div>
+            </div>
+        )}
+
+        <ConfirmModal
+            isOpen={showConfirmDelete}
+            title="Xoá khuyến mãi"
+            message="Bạn có chắc muốn xoá khuyến mãi này?"
+            confirmText="Xoá"
+            cancelText="Huỷ"
+            isDangerous={true}
+            onConfirm={confirmDelete}
+            onCancel={() => { setShowConfirmDelete(false); setConfirmDeleteId(null) }}
+        />
+      </div>
+  )
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // ADMIN PAGE SHELL
 // ═════════════════════════════════════════════════════════════════════════════
 const TABS = [
   { id: 'products', label: 'Sản Phẩm', icon: Package },
-  { id: 'blogs',    label: 'Blog',      icon: FileText },
-  { id: 'orders',   label: 'Đơn Hàng', icon: ShoppingCart },
+  { id: 'combos', label: 'Combo', icon: Layers },
+  { id: 'blogs', label: 'Blog', icon: FileText },
+  { id: 'orders', label: 'Đơn Hàng', icon: ShoppingCart },
   { id: 'bankInfo', label: 'Ngân Hàng', icon: Banknote },
+  { id: 'promotions', label: 'Khuyến Mãi', icon: Gift },
 ]
 
 export default function AdminPage() {
   const [activeTab, setActiveTab] = useState('products')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -1060,13 +1920,29 @@ export default function AdminPage() {
   }
 
   const userName = localStorage.getItem('userName') || 'Admin'
+  const activeTabLabel = TABS.find(t => t.id === activeTab)?.label ?? 'Admin'
+
+  const handleTabChange = (tabId: string) => {
+    setActiveTab(tabId)
+    setSidebarOpen(false)
+  }
 
   return (
     <div className="min-h-screen flex" style={{ backgroundColor: 'var(--background)' }}>
-      {/* Sidebar - Fixed */}
-      <aside className="fixed left-0 top-0 h-screen w-64 flex flex-col border-r overflow-y-auto z-40" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}>
+      {/* Mobile overlay */}
+      <div
+        className={`fixed inset-0 z-30 bg-black/40 transition-opacity duration-300 md:hidden ${sidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
+        onClick={() => setSidebarOpen(false)}
+        aria-hidden="true"
+      />
+
+      {/* Sidebar */}
+      <aside
+        className={`admin-sidebar fixed left-0 top-0 h-screen w-64 flex flex-col border-r overflow-y-auto z-40 ${sidebarOpen ? 'is-open' : ''}`}
+        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+      >
         <div className="px-6 py-6 border-b" style={{ borderColor: 'var(--border)' }}>
-          <Link to="/">
+          <Link to="/" onClick={() => setSidebarOpen(false)}>
             <img src={logoImg} alt="Du Hương" className="h-10 w-auto object-contain mix-blend-multiply transition hover:opacity-80" />
           </Link>
           <p className="text-xs mt-2 text-muted-foreground">Bảng điều khiển Admin</p>
@@ -1079,7 +1955,7 @@ export default function AdminPage() {
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleTabChange(tab.id)}
                 className="w-full flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition mb-1"
                 style={{
                   backgroundColor: active ? 'var(--sage-soft)' : 'transparent',
@@ -1108,12 +1984,35 @@ export default function AdminPage() {
         </div>
       </aside>
 
-      <main className="ml-64 flex-1 overflow-y-auto p-8">
-        {activeTab === 'products' && <ProductsTab />}
-        {activeTab === 'blogs' && <BlogsTab />}
-        {activeTab === 'orders' && <OrdersTab />}
-        {activeTab === 'bankInfo' && <BankInfoTab />}
-      </main>
+      {/* Main content */}
+      <div className="admin-main flex-1 flex flex-col min-w-0">
+        {/* Mobile top bar */}
+        <header
+          className="sticky top-0 z-20 flex items-center gap-3 px-4 py-3 border-b md:hidden"
+          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+        >
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="rounded-lg p-2 transition hover:bg-secondary"
+            aria-label="Mở menu"
+          >
+            <Menu className="size-5" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted-foreground">Admin</p>
+            <p className="text-sm font-medium truncate">{activeTabLabel}</p>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8">
+          {activeTab === 'products' && <ProductsTab />}
+          {activeTab === 'combos' && <CombosTab />}
+          {activeTab === 'blogs' && <BlogsTab />}
+          {activeTab === 'orders' && <OrdersTab />}
+          {activeTab === 'bankInfo' && <BankInfoTab />}
+          {activeTab === 'promotions' && <PromotionsTab />}
+        </main>
+      </div>
     </div>
   )
 }

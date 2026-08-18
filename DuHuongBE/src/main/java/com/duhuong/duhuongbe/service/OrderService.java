@@ -17,4 +17,5 @@ public interface OrderService {
     List<OrderResponse> getAllOrders();
     OrderResponse updateOrderStatus(String orderId, OrderStatus status);
     OrderResponse markAsPaid(String orderId);
+    void deleteOrder(String orderId);
 }

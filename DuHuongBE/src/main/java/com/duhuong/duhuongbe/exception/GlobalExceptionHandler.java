@@ -3,6 +3,7 @@ package com.duhuong.duhuongbe.exception;
 import com.duhuong.duhuongbe.dto.response.ApiResponse;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -23,6 +24,12 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
     // ── Business logic (RuntimeException from services) ───────────────────────
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    public ResponseEntity<ApiResponse> handleTransient(InvalidDataAccessApiUsageException ex) {
+        ex.printStackTrace(); // full stack trace to console
+        return ResponseEntity.status(500)
+                .body(ApiResponse.builder().success(false).message(ex.getMessage()).build());
+    }
 
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ApiResponse> handleRuntimeException(RuntimeException ex) {

@@ -5,20 +5,24 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
-import java.nio.file.*;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class ImageUploadService {
 
-    @Value("${upload.dir:uploads}")
-    private String uploadDir;
+    @Value("${aws.s3.bucket}")
+    private String bucketName;
 
-    @Value("${upload.base-url:http://localhost:8080/images}")
-    private String baseUrl;
+    @Value("${aws.s3.base-url}")
+    private String baseUrl; // e.g. https://duhuong-uploads.s3.ap-southeast-2.amazonaws.com
+
+    private final S3Client s3Client;
 
     private final ProductRepository productRepository;
     private final ComboRepository comboRepository;
@@ -27,7 +31,7 @@ public class ImageUploadService {
 
     public String uploadProductImage(String productId, MultipartFile file) throws IOException {
         var product = productRepository.findById(productId)
-            .orElseThrow(() -> new RuntimeException("Product not found"));
+                .orElseThrow(() -> new RuntimeException("Product not found"));
         String url = save(file);
         product.setImageUrl(url);
         productRepository.save(product);
@@ -36,7 +40,7 @@ public class ImageUploadService {
 
     public String uploadComboImage(String comboId, MultipartFile file) throws IOException {
         var combo = comboRepository.findById(comboId)
-            .orElseThrow(() -> new RuntimeException("Combo not found"));
+                .orElseThrow(() -> new RuntimeException("Combo not found"));
         String url = save(file);
         combo.setImageUrl(url);
         comboRepository.save(combo);
@@ -45,7 +49,7 @@ public class ImageUploadService {
 
     public String uploadBlogImage(String blogId, MultipartFile file) throws IOException {
         var post = blogPostRepository.findById(blogId)
-            .orElseThrow(() -> new RuntimeException("Blog post not found"));
+                .orElseThrow(() -> new RuntimeException("Blog post not found"));
         String url = save(file);
         post.setImageUrl(url);
         blogPostRepository.save(post);
@@ -54,7 +58,7 @@ public class ImageUploadService {
 
     public String uploadBankQr(MultipartFile file) throws IOException {
         var bank = bankInfoRepository.findFirstByOrderByUpdatedAtDesc()
-            .orElseThrow(() -> new RuntimeException("Bank info not set up yet — call PUT /api/bank-info first"));
+                .orElseThrow(() -> new RuntimeException("Bank info not set up yet — call PUT /api/bank-info first"));
         String url = save(file);
         bank.setQrImageUrl(url);
         bankInfoRepository.save(bank);
@@ -65,12 +69,24 @@ public class ImageUploadService {
 
     private String save(MultipartFile file) throws IOException {
         validate(file);
-        Path dir = Paths.get(uploadDir);
-        if (!Files.exists(dir)) Files.createDirectories(dir);
+        System.out.println("Upload received: " + file.getOriginalFilename()
+                + " | size: " + file.getSize()
+                + " | contentType: " + file.getContentType());
 
         String ext = getExtension(file.getOriginalFilename());
         String filename = UUID.randomUUID() + "." + ext;
-        Files.copy(file.getInputStream(), dir.resolve(filename), StandardCopyOption.REPLACE_EXISTING);
+
+        byte[] bytes = file.getBytes();
+
+        PutObjectRequest request = PutObjectRequest.builder()
+                .bucket(bucketName)
+                .key(filename)
+                .contentType(file.getContentType())
+                .contentLength((long) bytes.length)   // explicit, always accurate
+                .build();
+
+        s3Client.putObject(request, RequestBody.fromBytes(bytes));
+
         return baseUrl + "/" + filename;
     }
 

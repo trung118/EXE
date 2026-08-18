@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -29,6 +30,7 @@ public class OrderServiceImpl implements OrderService {
     private final CartRepository cartRepository;
     private final BankInfoRepository bankInfoRepository;
     private final CartService cartService;
+    private final PromotionalRuleRepository promoRuleRepository;
 
     @Override
     @Transactional
@@ -103,12 +105,26 @@ public class OrderServiceImpl implements OrderService {
                 orderItems.add(oi);
             }
         }
-
         order.setItems(orderItems);
+        applyPromotionalRules(order, orderItems);
+        // Recalculate total — gift items return 0 from getSubtotal()
         BigDecimal total = orderItems.stream()
                 .map(i -> i.getUnitPrice().multiply(BigDecimal.valueOf(i.getQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         order.setTotalAmount(total);
+
+        // Decrease stock quantity for each product
+        for (OrderItem oi : orderItems) {
+            if (oi.getProduct() != null) {
+                Product product = oi.getProduct();
+                int newStock = (product.getStockQuantity() != null ? product.getStockQuantity() : 0) - oi.getQuantity();
+                if (newStock < 0) {
+                    throw new RuntimeException("Sản phẩm \"" + product.getName() + "\" không đủ số lượng trong kho");
+                }
+                product.setStockQuantity(newStock);
+                productRepository.save(product);
+            }
+        }
 
         Order saved = orderRepository.save(order);
         return toResponse(saved, false);
@@ -149,12 +165,20 @@ public class OrderServiceImpl implements OrderService {
         if (!order.getCustomer().getEmail().equals(userEmail)) {
             throw new RuntimeException("Unauthorized to cancel this order");
         }
+
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            throw new RuntimeException("Không thể huỷ đơn hàng đã thanh toán. Vui lòng liên hệ hỗ trợ.");
+        }
         
         if (order.getStatus() != OrderStatus.PENDING) {
             throw new RuntimeException("Only pending orders can be cancelled");
         }
         
         order.setStatus(OrderStatus.CANCELLED);
+
+        // Restore stock quantity for each product
+        restoreStockQuantity(order);
+
         return toResponse(orderRepository.save(order), false);
     }
 
@@ -163,6 +187,12 @@ public class OrderServiceImpl implements OrderService {
     public OrderResponse updateOrderStatus(String orderId, OrderStatus status) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("Order not found"));
+
+        // Restore stock if admin cancels order (and it wasn't already cancelled)
+        if (status == OrderStatus.CANCELLED && order.getStatus() != OrderStatus.CANCELLED) {
+            restoreStockQuantity(order);
+        }
+
         order.setStatus(status);
         return toResponse(orderRepository.save(order), true);
     }
@@ -206,6 +236,56 @@ public class OrderServiceImpl implements OrderService {
                 .toList();
     }
 
+    @Override
+    @Transactional
+    public void deleteOrder(String orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new RuntimeException("Order not found"));
+
+        if (order.getStatus() != OrderStatus.CANCELLED) {
+            restoreStockQuantity(order);
+        }
+
+        orderRepository.delete(order);
+    }
+
+    private void applyPromotionalRules(Order order, List<OrderItem> orderItems) {
+        List<PromotionalRule> activeRules = promoRuleRepository.findByActiveTrue();
+        if (activeRules.isEmpty()) return;
+
+        // Map comboId → total quantity ordered
+        Map<String, Integer> comboQtyInOrder = orderItems.stream()
+                .filter(oi -> oi.getCombo() != null)
+                .collect(Collectors.groupingBy(
+                        oi -> oi.getCombo().getId(),
+                        Collectors.summingInt(OrderItem::getQuantity)
+                ));
+
+        for (PromotionalRule rule : activeRules) {
+            Integer comboQty = comboQtyInOrder.get(rule.getTriggerCombo().getId());
+            if (comboQty == null) continue;  // this combo not in order
+
+            int totalGiftQty = comboQty * rule.getGiftQuantityPerCombo();
+
+            // Stock check — give as many as stock allows
+            Product giftProduct = rule.getGiftProduct();
+            int stock = giftProduct.getStockQuantity() != null ? giftProduct.getStockQuantity() : 0;
+            totalGiftQty = Math.min(totalGiftQty, stock);
+            if (totalGiftQty <= 0) continue;
+
+            OrderItem gift = new OrderItem();
+            gift.setOrder(order);
+            gift.setProduct(giftProduct);
+            gift.setQuantity(totalGiftQty);
+            gift.setUnitPrice(BigDecimal.ZERO);
+            gift.setGift(true);
+            orderItems.add(gift);
+
+            giftProduct.setStockQuantity(stock - totalGiftQty);
+            productRepository.save(giftProduct);
+        }
+    }
+
     // ── Mapper ───────────────────────────────────────────────────────────────
 
     private OrderResponse toResponse(Order order, boolean isAdminView) {
@@ -219,6 +299,7 @@ public class OrderServiceImpl implements OrderService {
                         .quantity(i.getQuantity())
                         .unitPrice(i.getUnitPrice())
                         .subtotal(i.getUnitPrice().multiply(BigDecimal.valueOf(i.getQuantity())))
+                        .isGift(i.isGift())
                         .build())
                 .toList();
 
@@ -277,5 +358,18 @@ public class OrderServiceImpl implements OrderService {
         }
 
         return builder.build();
+    }
+
+    // ── Stock helper ─────────────────────────────────────────────────────────
+
+    private void restoreStockQuantity(Order order) {
+        for (OrderItem oi : order.getItems()) {
+            if (oi.getProduct() != null) {
+                Product product = oi.getProduct();
+                int restored = (product.getStockQuantity() != null ? product.getStockQuantity() : 0) + oi.getQuantity();
+                product.setStockQuantity(restored);
+                productRepository.save(product);
+            }
+        }
     }
 }

@@ -103,4 +103,16 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.builder()
                 .success(true).message("Order marked as paid").data(order).build());
     }
+
+    @DeleteMapping("/admin/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse> deleteOrder(@PathVariable String id) {
+        orderService.deleteOrder(id);
+        return ResponseEntity.ok(
+                ApiResponse.builder()
+                        .success(true)
+                        .message("Order deleted successfully")
+                        .build()
+        );
+    }
 }

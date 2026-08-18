@@ -16,12 +16,15 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
-    private final ScentNoteRepository scentNoteRepository;
-    private final ScentProfileRepository scentProfileRepository;
     private final ComboRepository comboRepository;
     private final BlogPostRepository blogPostRepository;
     private final BankInfoRepository bankInfoRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PromotionalRuleRepository promoRuleRepository;
+
+    // Removed: ScentNoteRepository, ScentProfileRepository
+
+    private static final String IMG = "https://duhuong-uploads.s3.ap-southeast-2.amazonaws.com/";
 
     @Override
     @Transactional
@@ -50,165 +53,280 @@ public class DataSeeder implements CommandLineRunner {
 
         // ── Categories ────────────────────────────────────────────────────────
 
-        Category floral = new Category();
-        floral.setName("Hoa Cỏ");
-        floral.setSlug("hoa-co");
-        floral.setDescription("Hương thơm từ hoa cỏ thiên nhiên");
-        categoryRepository.save(floral);
+        Category mocTra = new Category();
+        mocTra.setName("Mộc Trà");
+        mocTra.setSlug("moc-tra");
+        mocTra.setDescription("Bộ sưu tập nến thơm lấy cảm hứng từ trà và thiên nhiên.");
+        categoryRepository.save(mocTra);
 
-        Category woody = new Category();
-        woody.setName("Gỗ Ấm");
-        woody.setSlug("go-am");
-        woody.setDescription("Hương gỗ ấm áp, sang trọng");
-        categoryRepository.save(woody);
+// ── Products ──────────────────────────────────────────────────────────
 
-        Category fresh = new Category();
-        fresh.setName("Tươi Mát");
-        fresh.setSlug("tuoi-mat");
-        fresh.setDescription("Hương biển, cam chanh, bạc hà");
-        categoryRepository.save(fresh);
+        Candle suongTra = new Candle();
+        suongTra.setName("Nến Thơm Cao Cấp - Sương Trà");
+        suongTra.setDescription("""
+Sự kết hợp của trà trắng, hoa mộc tê và hơi nước sau cơn mưa tạo nên cảm giác trong trẻo,
+mềm mại như buổi sớm đầu ngày.
 
-        // ── Scent Notes ───────────────────────────────────────────────────────
+Hương chính:
+• Trà trắng
+• Hoa mộc tê
+• Hương mưa
+""");
+        suongTra.setPrice(new BigDecimal("329000"));
+        suongTra.setStockQuantity(100);
+        suongTra.setBurnTimeHours(40);
+        suongTra.setWeightGrams(220);
+        suongTra.setWickType("Bấc gỗ tự nhiên");
+        suongTra.setImageUrl(IMG + "suong-tra.png");
+        suongTra.setCategory(mocTra);
+        suongTra.setIngredient("""
+60% sáp dừa tự nhiên,
+sáp đậu nành,
+sáp ong,
+tinh dầu thơm
+""");
+        suongTra.setScent("Trà trắng • Hoa mộc tê • Hương mưa");
+        suongTra.setMinRange(new BigDecimal("15"));
+        suongTra.setMaxRange(new BigDecimal("20"));
+        suongTra.setOrigin("Việt Nam");
+        suongTra.setInstructions("""
+• Cắt bấc gỗ còn khoảng 3–5 mm trước mỗi lần đốt.
+• Lần đốt đầu tiên nên để nến cháy 2–3 giờ để bề mặt sáp tan đều.
+• Không đốt quá 4 giờ liên tục.
+• Đặt nến trên bề mặt phẳng, tránh gió và xa vật dễ cháy.
+• Đậy nắp sau khi sử dụng để giữ hương thơm lâu hơn.
+""");
+        suongTra.setActive(true);
+        productRepository.save(suongTra);
 
-        ScentNote lavender = new ScentNote();
-        lavender.setName("Hoa Oải Hương");
-        lavender.setTier(ScentNote.NoteTier.TOP);
-        lavender.setDescription("Thư giãn, dễ chịu");
-        scentNoteRepository.save(lavender);
+        Candle suongMoc = new Candle();
+        suongMoc.setName("Nến Thơm Cao Cấp - Sương Mộc");
+        suongMoc.setDescription("""
+Hương trà xanh thanh mát hòa quyện cùng nốt hương hổ phách trầm ấm
+và chút hoa dại dịu nhẹ.
 
-        ScentNote vanilla = new ScentNote();
-        vanilla.setName("Vanilla");
-        vanilla.setTier(ScentNote.NoteTier.HEART);
-        vanilla.setDescription("Ngọt ngào, ấm áp");
-        scentNoteRepository.save(vanilla);
+Một mùi hương giúp không gian trở nên tĩnh lặng,
+thư thái và cân bằng.
 
-        ScentNote sandalwood = new ScentNote();
-        sandalwood.setName("Gỗ Đàn Hương");
-        sandalwood.setTier(ScentNote.NoteTier.BASE);
-        sandalwood.setDescription("Sâu lắng, tinh tế");
-        scentNoteRepository.save(sandalwood);
-
-        ScentNote ocean = new ScentNote();
-        ocean.setName("Hương Biển");
-        ocean.setTier(ScentNote.NoteTier.TOP);
-        ocean.setDescription("Tươi mát, trong lành");
-        scentNoteRepository.save(ocean);
-
-        ScentNote mint = new ScentNote();
-        mint.setName("Bạc Hà");
-        mint.setTier(ScentNote.NoteTier.HEART);
-        mint.setDescription("Mát lạnh, tỉnh táo");
-        scentNoteRepository.save(mint);
-
-        // ── Products ──────────────────────────────────────────────────────────
-
-        Product product1 = new Product();
-        product1.setName("Nến Oải Hương & Vanilla");
-        product1.setDescription("Hương thơm dịu nhẹ từ oải hương kết hợp vanilla, mang lại cảm giác thư giãn tuyệt đối. Sáp dừa 60% an toàn cho sức khỏe, không khói đen.");
-        product1.setPrice(new BigDecimal("199000"));
-        product1.setStockQuantity(50);
-        product1.setBurnTimeHours(40);
-        product1.setWeightGrams(200);
-        product1.setWickType("Bấc gỗ");
-        product1.setImageUrl("/images/candle-lavender.jpg");
-        product1.setCategory(floral);
-        product1.setActive(true);
-        productRepository.save(product1);
-
-        Product product2 = new Product();
-        product2.setName("Nến Gỗ Đàn Hương");
-        product2.setDescription("Hương gỗ ấm áp, phù hợp cho không gian phòng khách hoặc thư viện. Mang lại cảm giác như đang ngồi bên lò sưởi.");
-        product2.setPrice(new BigDecimal("249000"));
-        product2.setStockQuantity(30);
-        product2.setBurnTimeHours(50);
-        product2.setWeightGrams(220);
-        product2.setWickType("Bấc cotton");
-        product2.setImageUrl("/images/candle-sandalwood.jpg");
-        product2.setCategory(woody);
-        product2.setActive(true);
-        productRepository.save(product2);
-
-        Product product3 = new Product();
-        product3.setName("Nến Biển Xanh");
-        product3.setDescription("Hương biển tươi mát, hương chanh và bạc hà, đưa bạn đến bờ biển Nha Trang mát rượi.");
-        product3.setPrice(new BigDecimal("179000"));
-        product3.setStockQuantity(40);
-        product3.setBurnTimeHours(35);
-        product3.setWeightGrams(180);
-        product3.setWickType("Bấc gỗ");
-        product3.setImageUrl("/images/candle-ocean.jpg");
-        product3.setCategory(fresh);
-        product3.setActive(true);
-        productRepository.save(product3);
-
-        // ── Scent Profiles ────────────────────────────────────────────────────
-
-        ScentProfile profile1 = new ScentProfile();
-        profile1.setProduct(product1);
-        profile1.setMoodDescription("Thư giãn, dễ chịu, xua tan căng thẳng");
-        profile1.setUsageContext("Phòng ngủ, đọc sách, thiền định");
-        profile1.setScentNotes(List.of(lavender, vanilla));
-        scentProfileRepository.save(profile1);
-
-        ScentProfile profile2 = new ScentProfile();
-        profile2.setProduct(product2);
-        profile2.setMoodDescription("Ấm áp, sang trọng, sâu lắng");
-        profile2.setUsageContext("Phòng khách, làm việc, họp mặt bạn bè");
-        profile2.setScentNotes(List.of(sandalwood));
-        scentProfileRepository.save(profile2);
-
-        ScentProfile profile3 = new ScentProfile();
-        profile3.setProduct(product3);
-        profile3.setMoodDescription("Tươi mát, năng động, sảng khoái");
-        profile3.setUsageContext("Phòng tắm, phòng tập, không gian làm việc");
-        profile3.setScentNotes(List.of(ocean, mint));
-        scentProfileRepository.save(profile3);
+Hương chính:
+• Hổ phách
+• Trà xanh
+• Hoa dại
+""");
+        suongMoc.setPrice(new BigDecimal("329000"));
+        suongMoc.setStockQuantity(100);
+        suongMoc.setBurnTimeHours(40);
+        suongMoc.setWeightGrams(220);
+        suongMoc.setWickType("Bấc gỗ tự nhiên");
+        suongMoc.setImageUrl(IMG + "suong-moc.png");
+        suongMoc.setCategory(mocTra);
+        suongMoc.setIngredient("""
+60% sáp dừa tự nhiên,
+sáp đậu nành,
+sáp ong,
+tinh dầu thơm
+""");
+        suongMoc.setScent("Hổ phách • Trà xanh • Hoa dại");
+        suongMoc.setMinRange(new BigDecimal("15"));
+        suongMoc.setMaxRange(new BigDecimal("20"));
+        suongMoc.setOrigin("Việt Nam");
+        suongMoc.setInstructions("""
+• Cắt bấc gỗ còn khoảng 3–5 mm trước mỗi lần đốt.
+• Lần đốt đầu tiên nên để nến cháy 2–3 giờ để bề mặt sáp tan đều.
+• Không đốt quá 4 giờ liên tục.
+• Đặt nến trên bề mặt phẳng, tránh gió và xa vật dễ cháy.
+• Đậy nắp sau khi sử dụng để giữ hương thơm lâu hơn.
+""");
+        suongMoc.setActive(true);
+        productRepository.save(suongMoc);
 
         // ── Combo ─────────────────────────────────────────────────────────────
 
-        Combo giftSet = new Combo();
-        giftSet.setName("Set Quà Tặng D'Hug");
-        giftSet.setDescription("Set quà tặng cao cấp bao gồm 3 cây nến thơm + bật lửa gỗ + thiệp chúc mừng");
-        giftSet.setPrice(new BigDecimal("590000"));
-        giftSet.setGiftSet(true);
-        giftSet.setProducts(List.of(product1, product2, product3));
-        giftSet.setImageUrl("/images/gift-set.jpg");
-        comboRepository.save(giftSet);
+        Combo mocTraCombo = new Combo();
+        mocTraCombo.setName("Combo Mộc Trà");
+        mocTraCombo.setDescription("""
+Bộ sưu tập Mộc Trà gồm hai hũ nến thơm cao cấp:
+
+🤍 Sương Trà
+- Trà trắng
+- Hoa mộc tê
+- Hương mưa
+
+🖤 Sương Mộc
+- Trà xanh
+- Hổ phách
+- Hoa dại
+
+Combo phù hợp làm quà tặng hoặc dành cho những ai muốn trải nghiệm trọn vẹn
+hai mùi hương đầu tiên của Du Hương.
+
+Ưu đãi:
+• Tặng 01 hộp que diêm.
+• Tặng 02 nến tealight.
+• Áp dụng cho 5 đơn hàng đầu tiên.
+""");
+        mocTraCombo.setPrice(new BigDecimal("659000"));
+        mocTraCombo.setGiftSet(true);
+        mocTraCombo.setProducts(List.of(suongTra, suongMoc));
+        mocTraCombo.setImageUrl(IMG + "combo-moc-tra.jpg");
+        comboRepository.save(mocTraCombo);
 
         // ── Blog Posts ────────────────────────────────────────────────────────
 
         BlogPost blog1 = new BlogPost();
-        blog1.setTitle("Cách đốt nến không bị lõm mặt");
-        blog1.setSlug("cach-dot-nen-khong-bi-lom-mat");
-        blog1.setSummary("Hướng dẫn chi tiết cách đốt nến thơm đúng cách, tránh tình trạng lõm mặt kém thẩm mỹ");
-        blog1.setContent("Để nến cháy đều và không bị lõm mặt, bạn cần đốt nến đủ lâu cho đến khi lớp sáp trên cùng tan chảy hoàn toàn. Thời gian lý tưởng là 2-3 giờ mỗi lần đốt. Cắt bấc nến trước mỗi lần đốt khoảng 5mm để ngọn lửa ổn định và không tạo khói đen.");
-        blog1.setImageUrl("/images/blog-candle-tips.jpg");
+        blog1.setTitle("Du Hương mách bạn 5 tips sử dụng nến thơm đúng cách !!!");
+        blog1.setSlug("5-tips-su-dung-nen-thom-dung-cach");
+        blog1.setSummary("5 mẹo đơn giản giúp nến cháy đẹp, tỏa hương tốt hơn và kéo dài tuổi thọ.");
+        blog1.setContent("""
+Có những mùi hương sẽ đẹp hơn khi được đón nhận đúng cách.
+
+Để mỗi lần thắp nến đều là một khoảng không gian nghỉ ngơi thật sự, Du Hương gửi bạn vài lưu ý nhỏ:
+
+🌿 1. Đốt nến 2–3 giờ trong lần đầu tiên
+Hãy để bề mặt sáp tan chảy đều đến mép cốc. Điều này giúp nến cháy đẹp và hạn chế hiện tượng tạo hố sáp.
+
+🪵 2. Tỉa bấc gỗ trước mỗi lần đốt
+Nên sử dụng dụng cụ dành riêng cho nến thơm và giữ bấc còn khoảng 3–5 mm để ngọn lửa ổn định, ít khói và hương lan tỏa dịu nhẹ hơn.
+
+🕊️ 3. Đặt nến ở nơi thông thoáng
+Không đặt ngay dưới quạt mạnh hoặc cửa sổ có gió lùa để hương thơm khuếch tán tự nhiên.
+
+✨ 4. Tắt nến đúng cách
+Dùng dụng cụ dập nến hoặc đậy nắp hũ nến để ngọn lửa tắt từ từ, hạn chế khói và giữ hương thơm tinh khiết.
+
+🤍 5. Đậy nắp khi không sử dụng
+Giúp tránh bụi bẩn bám vào sáp và lưu giữ mùi hương lâu hơn cho những lần đốt tiếp theo.
+
+Du Hương – Để mỗi khoảnh khắc luôn có chúng mình đồng hành.
+""");
+        blog1.setImageUrl(IMG + "blog-5-tips.jpg");
         blog1.setAuthor(admin);
         blog1.setPublished(true);
         blogPostRepository.save(blog1);
 
         BlogPost blog2 = new BlogPost();
-        blog2.setTitle("Nến thơm và lợi ích cho sức khỏe tinh thần");
-        blog2.setSlug("nen-thom-va-loi-ich-suc-khoe-tinh-than");
-        blog2.setSummary("Khám phá cách nến thơm giúp giảm stress, cải thiện giấc ngủ và nâng cao tâm trạng");
-        blog2.setContent("Liệu pháp hương thơm (aromatherapy) đã được nghiên cứu và chứng minh có nhiều lợi ích cho sức khỏe tinh thần. Hương oải hương giúp giảm lo âu, hương cam giúp cải thiện tâm trạng, hương bạc hà giúp tăng sự tập trung. Sử dụng nến thơm 30 phút trước khi ngủ giúp cơ thể thư giãn và đi vào giấc ngủ dễ dàng hơn.");
-        blog2.setImageUrl("/images/blog-aromatherapy.jpg");
+        blog2.setTitle("Vì sao Du Hương lựa chọn sáp dừa cho từng hũ nến?");
+        blog2.setSlug("vi-sao-du-huong-lua-chon-sap-dua");
+        blog2.setSummary("Khám phá lý do sáp dừa được lựa chọn để tạo nên những hũ nến thơm an toàn, tinh tế và thân thiện với môi trường.");
+        blog2.setContent("""
+Không phải ngẫu nhiên mà sáp dừa được xem là một trong những loại sáp cao cấp dành cho nến thơm.
+
+Tại Du Hương, chúng mình lựa chọn sáp dừa tự nhiên với mong muốn mang đến một trải nghiệm hương thơm an toàn, tinh tế và bền vững.
+
+✨ Cháy sạch, ít khói
+Sáp dừa tạo rất ít muội than và khói trong quá trình đốt, giúp không gian luôn trong lành.
+
+🌿 Lan tỏa hương thơm tự nhiên
+Khả năng giữ hương tốt giúp mùi hương khuếch tán đều, nhẹ nhàng và dễ chịu.
+
+🕯️ Thời gian cháy lâu hơn
+Sáp dừa cháy chậm và ổn định, giúp mỗi hũ nến đồng hành lâu hơn trong những phút giây thư giãn.
+
+🤍 Thân thiện với môi trường
+Được chiết xuất từ nguồn nguyên liệu thực vật tái tạo, sáp dừa là lựa chọn hướng đến lối sống xanh và bền vững.
+
+Chúng mình tin rằng, một hũ nến không chỉ cần thơm mà còn cần mang đến sự an tâm trong từng lần thắp sáng.
+""");
+        blog2.setImageUrl(IMG + "blog-coconut-wax.jpg");
         blog2.setAuthor(admin);
         blog2.setPublished(true);
         blogPostRepository.save(blog2);
 
-        // ── Bank Info (for BANK_TRANSFER payment) ─────────────────────────────
-        // Admin can update this later via PUT /api/bank-info
-        // bankId "970436" = Vietcombank — change to your actual bank
-        // See full list at: https://api.vietqr.io/v2/banks
+        BlogPost blog3 = new BlogPost();
+        blog3.setTitle("Du Hương đã chính thức mở bán!");
+        blog3.setSlug("du-huong-da-chinh-thuc-mo-ban");
+        blog3.setSummary("Bộ sưu tập Mộc Trà đã sẵn sàng cùng nhiều ưu đãi dành cho những khách hàng đầu tiên.");
+        blog3.setContent("""
+✨ Du Hương đã chính thức mở bán!
+
+Bộ sưu tập đầu tiên Mộc Trà hiện đã sẵn sàng đến với bạn, gồm hai mùi hương:
+
+🤍 Sương Trà
+• Trà trắng
+• Hoa mộc tê
+• Hương mưa đầu mùa.
+
+🖤 Sương Mộc
+• Trà xanh
+• Hổ phách
+• Hoa dại.
+
+💰 Giá bán: 329.000đ / hũ.
+
+🎁 Ưu đãi khai trương
+
+• 20 đơn hàng đầu tiên mua 01 hũ nến Full Size sẽ được tặng 01 nến tealight của mùi hương còn lại.
+
+• Mua Combo Mộc Trà (02 hũ nến) sẽ được tặng kèm 01 hộp que diêm và 02 nến tealight.
+
+• Áp dụng cho 05 đơn hàng đầu tiên đặt mua combo.
+
+Hy vọng những mùi hương đầu tiên của Du Hương sẽ trở thành một góc bình yên trong không gian sống của bạn – nơi mỗi lần thắp nến là một lần được chậm lại, hít thở sâu và tận hưởng trọn vẹn từng khoảnh khắc.
+""");
+        blog3.setImageUrl(IMG + "blog-launch.jpg");
+        blog3.setAuthor(admin);
+        blog3.setPublished(true);
+        blogPostRepository.save(blog3);
+
+
+        // ── Bank Info ─────────────────────────────────────────────────────────
 
         BankInfo bankInfo = new BankInfo();
-        bankInfo.setBankName("Vietcombank");
-        bankInfo.setAccountNumber("1234567890");
-        bankInfo.setAccountName("NGUYEN VAN A");
-        bankInfo.setBankId("970436");
-        // qrImageUrl left null — admin uploads static QR later if needed
+        bankInfo.setBankName("BIDV");
+        bankInfo.setAccountNumber("8899054638");
+        bankInfo.setAccountName("NGUYEN BINH PHUONG NHI");
+        bankInfo.setBankId("970418");
         bankInfoRepository.save(bankInfo);
+
+        // ── Tealight & Match (gift products) ──────────────────────────────────
+
+        Category phuKien = new Category();
+        phuKien.setName("Phụ Kiện");
+        phuKien.setSlug("phu-kien");
+        phuKien.setDescription("Phụ kiện đi kèm nến thơm Du Hương.");
+        categoryRepository.save(phuKien);
+
+        Tealight tealight = new Tealight();
+        tealight.setName("Nến Tealight Du Hương");
+        tealight.setDescription("Nến tealight nhỏ xinh, phù hợp để thử mùi hương hoặc trang trí không gian.");
+        tealight.setPrice(new BigDecimal("15000"));
+        tealight.setStockQuantity(500);
+        tealight.setImageUrl(IMG + "tealight.png");
+        tealight.setCategory(phuKien);
+        tealight.setActive(true);
+        productRepository.save(tealight);
+
+        Match match = new Match();
+        match.setName("Que Diêm Du Hương");
+        match.setDescription("Hộp que diêm thủ công, thiết kế đồng bộ với bộ sưu tập Du Hương.");
+        match.setPrice(new BigDecimal("25000"));
+        match.setStockQuantity(500);
+        match.setImageUrl(IMG + "match.png");
+        match.setCategory(phuKien);
+        match.setActive(true);
+        productRepository.save(match);
+
+        // ── Promotional Rule ──────────────────────────────────────────────────
+// First 20 combo orders get 2 tealights + 1 match box
+// Two separate rules, one per gift product
+
+        // After comboRepository.save(mocTraCombo):
+
+        PromotionalRule tealightPromo = new PromotionalRule();
+        tealightPromo.setName("Tặng nến tealight khi mua Combo Mộc Trà");
+        tealightPromo.setTriggerCombo(mocTraCombo);
+        tealightPromo.setGiftProduct(tealight);
+        tealightPromo.setGiftQuantityPerCombo(2);
+        tealightPromo.setActive(true);
+        promoRuleRepository.save(tealightPromo);
+
+        PromotionalRule matchPromo = new PromotionalRule();
+        matchPromo.setName("Tặng hộp diêm khi mua Combo Mộc Trà");
+        matchPromo.setTriggerCombo(mocTraCombo);
+        matchPromo.setGiftProduct(match);
+        matchPromo.setGiftQuantityPerCombo(1);
+        matchPromo.setActive(true);
+        promoRuleRepository.save(matchPromo);
 
         System.out.println("✅ Data seeding completed successfully!");
     }

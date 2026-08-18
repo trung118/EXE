@@ -11,12 +11,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
-public class Product {
+@Table(name = "product")
+@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
+@DiscriminatorColumn(name = "product_type", discriminatorType = DiscriminatorType.STRING)
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor
+public abstract class Product {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
@@ -34,15 +33,6 @@ public class Product {
     private Integer stockQuantity;
 
     @Column
-    private Integer burnTimeHours;
-
-    @Column
-    private Integer weightGrams;
-
-    @Column
-    private String wickType;
-
-    @Column
     private String imageUrl;
 
     @Column
@@ -51,9 +41,6 @@ public class Product {
     @ManyToOne
     @JoinColumn(name = "category_id")
     private Category category;
-
-    @OneToOne(mappedBy = "product", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private ScentProfile scentProfile;
 
     @OneToMany(mappedBy = "product")
     private List<Review> reviews = new ArrayList<>();

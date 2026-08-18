@@ -14,18 +14,17 @@ export default function GiftsPage() {
       <div style={{ backgroundColor: 'rgba(240,233,222,0.4)' }}>
         <div className="mx-auto max-w-7xl px-5 md:px-8 pt-28 pb-14">
           {/* Breadcrumb */}
-          <nav className="flex items-center gap-1.5 text-xs uppercase tracking-widest mb-6" style={{ color: 'rgba(26,21,16,0.5)' }}>
-            <Link to="/" className="hover:opacity-70 transition-opacity">Trang chủ</Link>
+          <nav className="flex items-center gap-1.5 text-[10px] md:text-xs font-bold uppercase tracking-widest mb-6" style={{ color: 'rgba(26,21,16,0.5)' }}>
+            <Link to="/" className="hover:text-[#B5281C] transition-colors">Trang chủ</Link>
             <ChevronRight className="size-3" />
             <span style={{ color: BRAND_RED }}>Set quà tặng</span>
           </nav>
 
           <div className="text-center">
-            <p className="font-serif-italic text-sm" style={{ color: BRAND_RED }}>Combo quà tặng</p>
-            <h1 className="mt-2 font-display text-4xl font-medium md:text-5xl">
+            <h1 className="font-cormorant text-4xl md:text-5xl font-medium mb-4" style={{ color: BRAND_RED }}>
               Set Quà Tặng — <span className="italic">Không Cần Suy Nghĩ Nhiều</span>
             </h1>
-            <p className="mt-4 max-w-lg mx-auto text-sm" style={{ color: 'rgba(26,21,16,0.7)' }}>
+            <p className="max-w-lg mx-auto text-sm md:text-base font-light" style={{ color: 'rgba(26,21,16,0.7)' }}>
               Mỗi hộp quà được đóng gói thủ công, kèm thiệp viết tay và gói giấy lụa miễn phí.
             </p>
           </div>

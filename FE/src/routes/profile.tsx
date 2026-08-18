@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Package, XCircle, ChevronRight } from 'lucide-react'
 import ConfirmModal from '@/components/ConfirmModal'
+import { API_BASE } from '@/lib/config'
 
 const BRAND_RED = '#C0392B'
 
@@ -12,11 +13,11 @@ interface Order {
 }
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  PENDING:    { label: 'Chờ xử lý',   color: 'bg-yellow-50 text-yellow-700' },
-  CONFIRMED:  { label: 'Đã xác nhận', color: 'bg-blue-50 text-blue-700' },
-  SHIPPING:   { label: 'Đang giao',   color: 'bg-purple-50 text-purple-700' },
-  DELIVERED:  { label: 'Đã giao',     color: 'bg-green-50 text-green-700' },
-  CANCELLED:  { label: 'Đã huỷ',      color: 'bg-red-50 text-red-600' },
+  PENDING: { label: 'Chờ xử lý', color: 'bg-yellow-50 text-yellow-700' },
+  CONFIRMED: { label: 'Đã xác nhận', color: 'bg-blue-50 text-blue-700' },
+  SHIPPING: { label: 'Đang giao', color: 'bg-purple-50 text-purple-700' },
+  DELIVERED: { label: 'Đã giao', color: 'bg-green-50 text-green-700' },
+  CANCELLED: { label: 'Đã huỷ', color: 'bg-red-50 text-red-600' },
 }
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
@@ -33,10 +34,7 @@ function authHeader() {
 export default function ProfilePage() {
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
-  const [expanded, setExpanded] = useState<string | null>(null)
   const [msg, setMsg] = useState({ text: '', type: '' })
-  const [showConfirmCancel, setShowConfirmCancel] = useState(false)
-  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null)
   const navigate = useNavigate()
 
   const userName = localStorage.getItem('userName') || 'Khách'
@@ -51,7 +49,7 @@ export default function ProfilePage() {
   const fetchOrders = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/orders', { headers: authHeader() })
+      const res = await fetch(`${API_BASE}/api/orders`, { headers: authHeader() })
       const data = await res.json()
       setOrders(Array.isArray(data?.data) ? data.data : (data?.data?.content || []))
     } catch { setMsg({ text: 'Lỗi tải đơn hàng', type: 'error' }) }
@@ -60,20 +58,6 @@ export default function ProfilePage() {
 
   useEffect(() => { fetchOrders() }, [fetchOrders])
 
-  const handleCancel = (id: string) => {
-    setConfirmCancelId(id)
-    setShowConfirmCancel(true)
-  }
-
-  const confirmCancel = async () => {
-    if (!confirmCancelId) return
-    try {
-      const res = await fetch(`/api/orders/${confirmCancelId}/cancel`, { method: 'PATCH', headers: authHeader() })
-      if (res.ok) { setMsg({ text: 'Đã huỷ đơn hàng thành công', type: 'success' }); fetchOrders() }
-      else setMsg({ text: 'Huỷ thất bại. Đơn hàng có thể đã được xử lý.', type: 'error' })
-    } catch { setMsg({ text: 'Lỗi kết nối', type: 'error' }) }
-    finally { setShowConfirmCancel(false); setConfirmCancelId(null) }
-  }
 
   return (
     <main className="flex-1" style={{ backgroundColor: '#FFF8F0' }}>
@@ -94,9 +78,14 @@ export default function ProfilePage() {
 
       <div className="mx-auto max-w-5xl px-5 md:px-8 py-12">
         <div className="bg-card rounded-3xl border shadow-sm p-6 md:p-10" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex items-center gap-3 mb-6">
-            <Package className="size-6" style={{ color: BRAND_RED }} />
-            <h2 className="font-display text-2xl font-medium">Lịch Sử Đơn Hàng</h2>
+          <div className="flex flex-col mb-6">
+            <div className="flex items-center gap-3 mb-2">
+              <Package className="size-6" style={{ color: BRAND_RED }} />
+              <h2 className="font-display text-2xl font-medium">Lịch Sử Đơn Hàng</h2>
+            </div>
+            <p className="text-sm" style={{ color: 'rgba(26,21,16,0.7)' }}>
+               Nhấp vào đơn hàng để xem chi tiết và theo dõi tiến trình giao hàng.
+            </p>
           </div>
 
           {msg.text && (
@@ -122,67 +111,33 @@ export default function ProfilePage() {
                   <div key={o.id} className="rounded-2xl border overflow-hidden hover:border-gray-300 transition-colors" style={{ borderColor: 'var(--border)' }}>
                     {/* ── Header row ── */}
                     <div
-                      className="flex flex-col md:flex-row md:items-center justify-between px-5 py-4 cursor-pointer hover:bg-secondary/30 transition gap-3"
-                      onClick={() => setExpanded(expanded === o.id ? null : o.id)}
+                      className="flex flex-col md:flex-row md:items-center justify-between px-5 py-5 cursor-pointer hover:bg-secondary/30 transition gap-4 group"
+                      onClick={() => navigate(`/order/details/${o.id}`)}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${status.color}`}>{status.label}</span>
-                        <p className="text-sm font-semibold">{o.orderCode || o.id.substring(0, 8).toUpperCase()}</p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                          <p className="font-semibold text-lg">{new Intl.NumberFormat('vi-VN').format(o.totalAmount)}₫</p>
-                          {o.status === 'PENDING' && (
-                            <button
-                              onClick={e => { e.stopPropagation(); handleCancel(o.id) }}
-                              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium bg-red-50 text-red-600 hover:bg-red-100 transition border border-red-100"
-                            >
-                              <XCircle className="size-3.5" /> Huỷ Đơn
-                            </button>
-                          )}
+                      <div className="flex items-center gap-4 min-w-0 flex-1">
+                        <div className="bg-secondary/50 rounded-xl size-12 flex items-center justify-center shrink-0">
+                          <Package className="size-6 text-muted-foreground" />
                         </div>
+                        <div className="flex flex-col min-w-0">
+                          <p className="text-sm font-semibold mb-1 truncate">Mã ĐH: {o.orderCode || o.id.substring(0, 8).toUpperCase()}</p>
+                          <div className="flex items-center gap-2">
+                            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${status.color}`}>{status.label}</span>
+                            <span className="text-xs text-muted-foreground hidden sm:inline-block">
+                              • Đặt ngày {o.createdAt ? new Date(o.createdAt).toLocaleDateString('vi-VN') : '—'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-5">
+                        <div className="text-right">
+                          <p className="text-xs text-muted-foreground mb-0.5">Tổng tiền</p>
+                          <p className="font-semibold text-base">{new Intl.NumberFormat('vi-VN').format(o.totalAmount)}₫</p>
+                        </div>
+                        <div className="size-8 rounded-full bg-secondary/0 group-hover:bg-secondary/80 flex items-center justify-center transition-colors">
+                          <ChevronRight className="size-4 text-muted-foreground group-hover:text-foreground transition-colors" />
+                        </div>
+                      </div>
                     </div>
-
-                    {/* ── Expanded detail ── */}
-                    {expanded === o.id && (
-                      <div className="border-t px-5 py-5 bg-secondary/10" style={{ borderColor: 'var(--border)' }}>
-                        <div className="flex flex-col md:flex-row gap-8">
-                          {/* Thông tin đơn hàng */}
-                          <div className="flex-1">
-                            <h4 className="text-sm font-medium mb-3">Thông Tin Đơn Hàng</h4>
-                            <div className="text-sm text-muted-foreground space-y-1.5">
-                              <p><span className="font-medium text-foreground">Ngày đặt:</span> {o.createdAt ? new Date(o.createdAt).toLocaleString('vi-VN') : '—'}</p>
-                              <p><span className="font-medium text-foreground">Người nhận:</span> {o.recipientName}</p>
-                              <p><span className="font-medium text-foreground">Số điện thoại:</span> {o.recipientPhone}</p>
-                              <p><span className="font-medium text-foreground">Địa chỉ:</span> {o.shippingAddress}</p>
-                              <p><span className="font-medium text-foreground">Thanh toán:</span> {PAYMENT_METHOD_LABELS[o.paymentMethod] || o.paymentMethod}</p>
-                              {o.note && (
-                                <p><span className="font-medium text-foreground">Ghi chú:</span> {o.note}</p>
-                              )}
-                            </div>
-                          </div>
-                          {/* Danh sách sản phẩm */}
-                          <div className="flex-[2]">
-                            <h4 className="text-sm font-medium mb-3">Sản Phẩm</h4>
-                            <div className="bg-background rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border)' }}>
-                              {o.items?.map((item, idx) => (
-                                <div key={idx} className="flex justify-between items-center text-sm">
-                                  <div className="flex items-center gap-3">
-                                    <div className="bg-secondary rounded-lg size-10 flex items-center justify-center shrink-0">
-                                      <Package className="size-5 text-muted-foreground" />
-                                    </div>
-                                    <div>
-                                      <p className="font-medium truncate max-w-[200px] sm:max-w-xs">{item.productName || item.comboName}</p>
-                                      <p className="text-muted-foreground text-xs">Số lượng: {item.quantity}</p>
-                                    </div>
-                                  </div>
-                                  <p className="font-medium">{new Intl.NumberFormat('vi-VN').format(item.unitPrice * item.quantity)}₫</p>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )
               })}
@@ -190,16 +145,7 @@ export default function ProfilePage() {
           )}
         </div>
 
-        <ConfirmModal
-          isOpen={showConfirmCancel}
-          title="Huỷ đơn hàng"
-          message="Bạn có chắc chắn muốn huỷ đơn hàng này? Hành động này không thể hoàn tác."
-          confirmText="Huỷ"
-          cancelText="Không"
-          isDangerous={true}
-          onConfirm={confirmCancel}
-          onCancel={() => { setShowConfirmCancel(false); setConfirmCancelId(null) }}
-        />
+
       </div>
     </main>
   )

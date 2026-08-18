@@ -25,7 +25,8 @@ public class Combo {
     @Column
     private String name;
 
-    @Column
+    @Lob
+    @Column(columnDefinition = "NVARCHAR(MAX)")
     private String description;
 
     @Column
